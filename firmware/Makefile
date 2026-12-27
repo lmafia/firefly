@@ -1,0 +1,159 @@
+# CH592D Firefly BLE firmware
+# Toolchain: riscv-none-elf-gcc (xPack) or riscv64-unknown-elf-gcc
+
+TARGET      := firefly
+BUILD_DIR   := build
+SRC_DIR     := src
+SDK         := sdk
+
+PREFIX      ?= $(shell command -v riscv-none-elf-gcc >/dev/null 2>&1 && echo riscv-none-elf- || \
+                 (command -v riscv64-unknown-elf-gcc >/dev/null 2>&1 && echo riscv64-unknown-elf- || \
+                  echo riscv-none-elf-))
+
+CC          := $(PREFIX)gcc
+OBJCOPY     := $(PREFIX)objcopy
+OBJDUMP     := $(PREFIX)objdump
+SIZE        := $(PREFIX)size
+
+ARCH        := -march=rv32imac_zicsr_zifencei -mabi=ilp32 -mcmodel=medany
+
+C_SRCS := \
+  $(SRC_DIR)/main.c \
+  $(SRC_DIR)/peripheral.c \
+  $(SRC_DIR)/rgb_profile.c \
+  $(SRC_DIR)/led.c \
+  $(SRC_DIR)/isp.c \
+  $(SRC_DIR)/shutdown.c \
+  $(SDK)/BLE/HAL/MCU.c \
+  $(SDK)/BLE/HAL/RTC.c \
+  $(SDK)/BLE/HAL/SLEEP.c \
+  $(SDK)/StdPeriphDriver/CH59x_adc.c \
+  $(SDK)/StdPeriphDriver/CH59x_clk.c \
+  $(SDK)/StdPeriphDriver/CH59x_flash.c \
+  $(SDK)/StdPeriphDriver/CH59x_gpio.c \
+  $(SDK)/StdPeriphDriver/CH59x_pwr.c \
+  $(SDK)/StdPeriphDriver/CH59x_sys.c \
+  $(SDK)/StdPeriphDriver/CH59x_timer0.c \
+  $(SDK)/RVMSIS/core_riscv.c
+
+S_SRCS := \
+  $(SDK)/BLE/LIB/ble_task_scheduler.S \
+  $(SDK)/Startup/startup_CH592.S
+
+OBJS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(C_SRCS)) \
+        $(patsubst %.S,$(BUILD_DIR)/%.o,$(S_SRCS))
+
+INCLUDES := \
+  -I$(SRC_DIR) \
+  -I$(SDK)/StdPeriphDriver/inc \
+  -I$(SDK)/RVMSIS \
+  -I$(SDK)/BLE/LIB \
+  -I$(SDK)/BLE/HAL/include
+
+DEFS := \
+  -DCLK_OSC32K=1 \
+  -DDCDC_ENABLE=FALSE \
+  -DHAL_SLEEP=FALSE \
+  -DCENTRAL_MAX_CONNECTION=0 \
+  -DPERIPHERAL_MAX_CONNECTION=1 \
+  -DHAL_LED=FALSE \
+  -DHAL_KEY=FALSE \
+  -DINT_SOFT \
+  -DBLE_SNV=FALSE
+
+CFLAGS := $(ARCH) -msmall-data-limit=8 -mno-save-restore -Os \
+          -fmessage-length=0 -fsigned-char -ffunction-sections -fdata-sections \
+          -std=gnu99 -Wall -Wno-unused $(INCLUDES) $(DEFS) -g
+
+LDFLAGS := $(ARCH) -T $(SDK)/Ld/Link.ld -nostartfiles \
+           -Xlinker --gc-sections -Xlinker --print-memory-usage \
+           -Wl,-Map,$(BUILD_DIR)/$(TARGET).map \
+           --specs=nano.specs --specs=nosys.specs
+
+LIBS := -L$(SDK)/StdPeriphDriver -lISP592 -L$(SDK)/BLE/LIB -lCH59xBLE
+
+PURPLE_TARGET := purple_breath
+PURPLE_C_SRCS := \
+  purple/main.c \
+  $(SDK)/StdPeriphDriver/CH59x_clk.c \
+  $(SDK)/StdPeriphDriver/CH59x_gpio.c \
+  $(SDK)/StdPeriphDriver/CH59x_pwr.c \
+  $(SDK)/StdPeriphDriver/CH59x_sys.c \
+  $(SDK)/StdPeriphDriver/CH59x_timer0.c \
+  $(SDK)/RVMSIS/core_riscv.c
+PURPLE_S_SRCS := $(SDK)/Startup/startup_CH592.S
+PURPLE_OBJS := $(patsubst %.c,$(BUILD_DIR)/purple/%.o,$(PURPLE_C_SRCS)) \
+               $(patsubst %.S,$(BUILD_DIR)/purple/%.o,$(PURPLE_S_SRCS))
+PURPLE_CFLAGS := $(ARCH) -msmall-data-limit=8 -mno-save-restore -Os \
+          -fmessage-length=0 -fsigned-char -ffunction-sections -fdata-sections \
+          -std=gnu99 -Wall -Wno-unused \
+          -I$(SDK)/StdPeriphDriver/inc -I$(SDK)/RVMSIS \
+          -DCLK_OSC32K=1 -DDCDC_ENABLE=FALSE -DINT_SOFT -g
+PURPLE_LDFLAGS := $(ARCH) -T $(SDK)/Ld/Link.ld -nostartfiles \
+           -Xlinker --gc-sections -Xlinker --print-memory-usage \
+           -Wl,-Map,$(BUILD_DIR)/$(PURPLE_TARGET).map \
+           --specs=nano.specs --specs=nosys.specs
+PURPLE_LIBS := -L$(SDK)/StdPeriphDriver -lISP592
+
+.PHONY: all ble purple clean flash-help size
+
+all: ble purple
+
+ble: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin size
+	@mkdir -p ../public/firmware
+	@cp -f $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin ../public/firmware/
+	@cp -f $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin ./
+	@echo "Built $(BUILD_DIR)/$(TARGET).hex and $(BUILD_DIR)/$(TARGET).bin"
+
+purple: $(BUILD_DIR)/$(PURPLE_TARGET).elf $(BUILD_DIR)/$(PURPLE_TARGET).hex $(BUILD_DIR)/$(PURPLE_TARGET).bin
+	@mkdir -p ../public/firmware
+	@cp -f $(BUILD_DIR)/$(PURPLE_TARGET).hex $(BUILD_DIR)/$(PURPLE_TARGET).bin ../public/firmware/
+	@$(SIZE) --format=berkeley $(BUILD_DIR)/$(PURPLE_TARGET).elf
+	@$(OBJDUMP) -f $(BUILD_DIR)/$(PURPLE_TARGET).elf | head -8
+	@echo "Built $(BUILD_DIR)/$(PURPLE_TARGET).hex and $(BUILD_DIR)/$(PURPLE_TARGET).bin"
+
+$(BUILD_DIR)/$(TARGET).elf: $(OBJS)
+	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
+
+$(BUILD_DIR)/$(TARGET).hex: $(BUILD_DIR)/$(TARGET).elf
+	$(OBJCOPY) -O ihex $< $@
+
+$(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
+	$(OBJCOPY) -O binary -S $< $@
+
+$(BUILD_DIR)/$(PURPLE_TARGET).elf: $(PURPLE_OBJS)
+	$(CC) $(PURPLE_LDFLAGS) -o $@ $(PURPLE_OBJS) $(PURPLE_LIBS)
+
+$(BUILD_DIR)/$(PURPLE_TARGET).hex: $(BUILD_DIR)/$(PURPLE_TARGET).elf
+	$(OBJCOPY) -O ihex $< $@
+
+$(BUILD_DIR)/$(PURPLE_TARGET).bin: $(BUILD_DIR)/$(PURPLE_TARGET).elf
+	$(OBJCOPY) -O binary -S $< $@
+
+$(BUILD_DIR)/purple/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(PURPLE_CFLAGS) -MMD -MP -MF $(@:.o=.d) -c $< -o $@
+
+$(BUILD_DIR)/purple/%.o: %.S
+	@mkdir -p $(dir $@)
+	$(CC) $(PURPLE_CFLAGS) -x assembler-with-cpp -MMD -MP -MF $(@:.o=.d) -c $< -o $@
+
+$(BUILD_DIR)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -MMD -MP -MF $(@:.o=.d) -c $< -o $@
+
+$(BUILD_DIR)/%.o: %.S
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -x assembler-with-cpp -MMD -MP -MF $(@:.o=.d) -c $< -o $@
+
+size: $(BUILD_DIR)/$(TARGET).elf
+	$(SIZE) --format=berkeley $<
+	$(OBJDUMP) -h $< | head -20
+	@echo "---- entry / sections ----"
+	$(OBJDUMP) -f $< | head -8
+
+clean:
+	rm -rf $(BUILD_DIR)
+
+-include $(OBJS:.o=.d)
+-include $(PURPLE_OBJS:.o=.d)

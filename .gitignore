@@ -1,0 +1,10 @@
+node_modules/
+dist/
+firmware/build/
+*.whl
+firmware/build/*.elf
+firmware/build/*.map
+firmware/build/*.o
+firmware/build/**/*.o
+firmware/build/**/*.d
+.DS_Store
