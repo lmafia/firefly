@@ -1,6 +1,6 @@
-# CH592D 萤火虫 / Firefly 固件
+# CH592D 萤火虫 / Firefly 固件 v1.2.0
 
-面向 Kyle 的 11×11 mm `CH592D` 共阳 RGB 灯板。编译产物：
+面向 Kyle 的 11×11 mm `CH592D` 共阳 RGB 灯板。板子已经封胶，本版保持出厂单镜像布局，不加入自定义 OTA BootLoader。编译产物：
 
 - 独立紫呼吸（无 BLE，建议先烧来验证硬件）：`firmware/build/purple_breath.hex`、`firmware/build/purple_breath.bin`
 - BLE RGB：`firmware/firefly.hex`、`firmware/firefly.bin`
@@ -33,12 +33,19 @@ PB12 / PB13 没有硬件 PWM，三路统一用 TMR0 软件 PWM（0–255）。
 
 ## BLE 上电行为
 
-1. 红 → 绿 → 蓝各亮约 200 ms，用来确认固件已运行、且 R/G/B 脚位正确。
-2. 进入默认**紫色呼吸**，并立刻开始 BLE 广播 `Firefly`。
-3. 短按 PB15：约 420 ms 内没有第二次短按，才切换 暖白 → 红 → 绿 → 蓝 → 彩虹 → 紫色呼吸 → 关灯。
-4. 双击 PB15（两次短按间隔约 420 ms）：红灯快闪 2 次，等按键松开后再延时约 50 ms，然后关闭 BLE、关掉 RGB，并调用 `LowPower_Shutdown(0)` 进入下电模式。关机后 BLE 停止广播。再按 SW1 并松开，芯片复位，重新进入紫色呼吸和蓝牙广播。芯片供电电压连续约 8 秒不高于 3.05 V 时，也会进入同一种下电，避免电池被继续放到 1.0 V。
-5. 长按约 1.5 s 后在 5 s 前松开：软开关。关灯后 BLE 仍保持广播，方便再次连接。
-6. 持续按住 PB15 满 5.0 s：红、绿、蓝一起白闪 3 次（亮 120 ms / 灭 120 ms），然后进入芯片出厂 USB ISP。看到白闪后可以松开 SW1，不必再断开电池。
+1. `main()` 一开始、BLE 和看门狗启动之前：如果 SW1 已经按下，并且连续按住满 3 秒，白灯闪 3 次后直接进入 USB ISP。中途松开则继续正常启动。低电量检测不会挡住这一步。
+2. 红 → 绿 → 蓝各亮约 200 ms，用来确认固件已运行、且 R/G/B 脚位正确。
+3. 进入默认**紫色呼吸**，并立刻开始 BLE 广播 `Firefly`。未连接时广播间隔 400 ms。
+4. 短按 PB15：约 420 ms 内没有第二次短按，才切换 暖白 → 红 → 绿 → 蓝 → 彩虹 → 紫色呼吸 → 关灯。
+5. 双击 PB15（两次短按间隔约 420 ms）：红灯快闪 2 次，等按键松开后再延时约 50 ms，然后关闭 BLE、关掉 RGB，并调用 `LowPower_Shutdown(0)` 进入下电模式。关机后 BLE 停止广播。再按 SW1 并松开，芯片复位，重新进入紫色呼吸和蓝牙广播。
+6. 芯片供电电压连续约 8 秒不高于 3.05 V 时，红灯慢闪 3 次，再进入同一种下电，避免电池被继续放到 1.0 V。
+7. 长按约 1.5 s 后在 5 s 前松开：软开关。关灯后 BLE 仍保持广播，方便再次连接。
+8. 持续按住 PB15 满 5.0 s：红、绿、蓝一起白闪 3 次（亮 120 ms / 灭 120 ms），先关掉看门狗，再进入芯片出厂 USB ISP。看到白闪后可以松开 SW1，不必再断开电池。
+9. 灯灭，并且没有蓝牙连接，连续 10 分钟：自动进入同一种深度关机。灯亮、蓝牙已连接、或 SW1 被按下时，空闲计时清零。
+
+灯亮时 TMR0 软件 PWM 必须一直跑，所以这时不进入 `LowPower_Sleep`。灯灭后固件停掉 PWM，才允许 BLE 协议栈在事件间隙睡眠。本板没有外部 32.768 kHz 晶振，`CLK_OSC32K=1`，HAL 会校准内部 32 kHz RC。单次睡眠最长 200 ms，避免超过看门狗窗口。
+
+CH592 看门狗是 8 位计数器，时钟为 `Fsys/131072`。60 MHz 下最长大约 559 ms，做不到 1–2 秒。主循环和 200 ms 巡检任务都会喂狗。进入深度关机和跳转 USB ISP 之前都会先 `WWDG_ResetCfg(DISABLE)`。
 
 下电前先关掉 USB、RTC、GPIO、BAT 全部唤醒源，再只打开 PB15 的 GPIO 唤醒。`R8_SLP_WAKE_CTRL` 复位后 `RB_GPIO_WAKE_MODE` 为 0，GPIO 唤醒按电平判断。PB15 在按键松开时是高电平；若只把中断配成上升沿、却不把唤醒改成边沿模式，松开后的高电平会立刻把芯片从下电里拉起来，随后软件复位，固件重新广播并呼吸，电池会在一夜里被放到很低。因此唤醒寄存器写成上升沿模式：`RB_GPIO_WAKE_MODE=1` 且 `RB_SLP_GPIO_EDGE_MODE=0`。
 
@@ -51,9 +58,16 @@ PB15 同时也是 CH592D 的 BOOT 脚，低电平会让复位后的引导程序�
 - 广播名：`Firefly`（放在 Scan Response）
 - 广播包内包含完整 128-bit 服务 UUID，Chrome Web Bluetooth 可用 `filters: [{ services: [...] }]` 直接扫到
 - Service：`19b10000-e8f2-537e-4f6c-d104768a1214`
-- Characteristic：`19b10001-e8f2-537e-4f6c-d104768a1214`  
+- 控制 Characteristic：`19b10001-e8f2-537e-4f6c-d104768a1214`  
   Read + Write + Write Without Response + Notify
-- 载荷 8 字节：`[mode, r, g, b, brightness, breath_period_ds, breath_start, breath_end]`
+- 状态 Characteristic：`19b10002-e8f2-537e-4f6c-d104768a1214`  
+  Read + Notify。连接后、每 5 秒、以及收到状态命令时上报 16 字节：协议版本、固件 `1.2.0`、供电电压 mV、电量状态、复位原因、运行秒数、空闲关机剩余秒数、电源标志
+- 系统命令 Characteristic：`19b10003-e8f2-537e-4f6c-d104768a1214`  
+  Write / Write Without Response。必须是 `[0x46, 0x46, opcode]`，避免误写触发：
+  - `0x01`：红闪 2 次，断开蓝牙，关闭看门狗，深度关机
+  - `0x02`：白闪 3 次，断开蓝牙，关闭看门狗，进入 USB ISP
+  - `0x03`：立即再发一包状态
+- 控制载荷 8 字节：`[mode, r, g, b, brightness, breath_period_ds, breath_start, breath_end]`
   - `mode`：0 关灯，1 常亮，2 呼吸，3 彩虹，4 闪烁/烛光
   - `r,g,b,brightness`：0–255
   - `breath_period_ds`：呼吸周期，单位 0.1 s。`5` = 0.5 s，`28` = 2.8 s，`100` = 10.0 s
@@ -117,8 +131,8 @@ wchisp config enable-debug
 以后更新 BLE 固件，不必再断开电池：
 
 1. 用 USB 连上电脑，保持电池供电。
-2. 按住 SW1 满 5 秒，等到白灯闪 3 次后松开。
-3. 立刻执行 `wchisp flash firmware/firefly.hex`。
+2. 任选一种方式进入 ISP：上电后按住 SW1 满 3 秒；运行中按住 SW1 满 5 秒；或在网页里点「一键进入 USB 烧录模式」。等到白灯闪 3 次。
+3. 立刻执行 `~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex`。
 
 ### CH592D 如何进入出厂 BootLoader
 

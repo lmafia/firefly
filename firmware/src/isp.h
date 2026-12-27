@@ -8,4 +8,10 @@
  */
 void Isp_EnterBootloader(void);
 
+/* Call at the start of main(), before BLE and before the watchdog.
+ * If SW1 stays LOW for 3 seconds, flash white three times and enter ISP.
+ * Returns when SW1 is released or was not held.
+ */
+void EarlyBoot_HoldForIsp(void);
+
 #endif

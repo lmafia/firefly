@@ -16,6 +16,7 @@
         <h1>萤火虫</h1>
         <p class="subtitle">用浏览器直接连接 <strong>Firefly</strong>，实时调色、亮度和灯效。</p>
         <p class="subtitle">双击按键：彻底关机（停蓝牙、最低功耗，再按唤醒）</p>
+        <p class="toast" id="toast" hidden>未连接</p>
       </header>
 
       <section class="card connect-card">
@@ -29,6 +30,30 @@
         <div class="connect-actions">
           <button class="btn primary" id="connectBtn" type="button">连接蓝牙</button>
           <button class="btn ghost" id="disconnectBtn" type="button" disabled>断开</button>
+        </div>
+      </section>
+
+      <section class="card status-card">
+        <div class="section-head">
+          <h2>设备状态</h2>
+          <span class="badge" id="batteryBadge">未同步</span>
+        </div>
+        <dl class="status-grid">
+          <div><dt>固件版本</dt><dd id="fwVersion">—</dd></div>
+          <div><dt>实时供电电压</dt><dd id="vddText">—</dd></div>
+          <div><dt>本次运行时长</dt><dd id="uptimeText">—</dd></div>
+          <div><dt>上次重启原因</dt><dd id="resetText">—</dd></div>
+          <div><dt>蓝牙连接</dt><dd id="linkText">未连接</dd></div>
+          <div><dt>同步状态</dt><dd id="syncText">等待连接</dd></div>
+        </dl>
+      </section>
+
+      <section class="card manage-card">
+        <h2>设备管理</h2>
+        <p class="note">这两项都会先请你确认。关机后板子红闪 2 下；进入烧录后板子白闪 3 下。</p>
+        <div class="connect-actions">
+          <button class="btn ghost" id="shutdownBtn" type="button" disabled>远程深度关机</button>
+          <button class="btn ghost" id="ispBtn" type="button" disabled>一键进入 USB 烧录模式</button>
         </div>
       </section>
 
@@ -105,7 +130,7 @@
             <a class="btn ghost" href="./firmware/firefly.bin" download>BLE .bin</a>
           </div>
           <ol>
-            <li>按住下载脚再上电，进入 ISP。</li>
+            <li>板子已经封胶时，上电后按住 SW1 满 3 秒，白灯闪 3 次后进入 USB ISP。平时按住满 5 秒也可以。</li>
             <li>CH592D 的 PB14/PB15 默认是 SWD。烧录前必须执行 <code>wchisp config disable-debug</code>，否则红灯 PB14 和按键 PB15 不可用。</li>
             <li>先烧紫呼吸固件确认灯珠，再烧 BLE 固件。</li>
           </ol>
@@ -113,7 +138,8 @@
 wchisp flash purple_breath.hex</pre>
           <p class="note">确认紫色呼吸正常后，再单独烧录 BLE 固件：</p>
           <pre>wchisp flash firefly.hex</pre>
-          <p class="note">按键：短按切换灯效；约 1.5 秒软关灯，蓝牙仍保持广播；双击按键：彻底关机（停蓝牙、最低功耗，再按唤醒）；按住满 5 秒，白灯闪 3 次后进入 USB ISP，不必断开电池。然后再次执行 <code>wchisp flash firefly.hex</code>。</p>
+          <p class="note">按键：短按切换灯效；约 1.5 秒软关灯，蓝牙仍保持广播；双击按键：彻底关机（停蓝牙、最低功耗，再按唤醒）；上电按住 SW1 满 3 秒，或运行中按住满 5 秒，白灯闪 3 次后进入 USB ISP。然后执行 <code>~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex</code>。</p>
+          <p class="note">灯灭且没有蓝牙连接连续 10 分钟，板子会自动深度关机。供电电压连续约 8 秒不高于 3.05 V 时，红灯慢闪 3 次后也会关机。</p>
           <button class="btn ghost" id="copyCmd" type="button">复制烧录命令</button>
           <p class="note">呼吸灯参数通过 8 字节 BLE 载荷同步：周期 0.5–10.0 秒，起始亮度和结束亮度 0–100%。旧的 5 字节写入仍可改颜色和模式，呼吸参数保持不变。</p>
           <p class="note">硬件：红 PB14、绿 PB13、蓝 PB12，共阳低电平点亮；按键 PB15。无 32.768 kHz 晶振，固件使用内部 32 kHz RC；无 DC-DC 电感，保持 LDO 模式。</p>

@@ -3,11 +3,17 @@ import {
   BREATH_DEFAULTS,
   MODES,
   PRESETS,
+  SYS_CMD_ISP,
+  SYS_CMD_SHUTDOWN,
+  SYS_CMD_STATUS,
+  batteryLabel,
   breathLevel,
   clampBreathPeriod,
   clampByte,
+  formatUptime,
   gamma8,
   hsvToRgb,
+  resetReasonLabel,
   rgbToHex,
   rgbToHsv,
 } from "./protocol.js";
@@ -55,16 +61,33 @@ const els = {
   firmwareDrawer: document.getElementById("firmwareDrawer"),
   copyCmd: document.getElementById("copyCmd"),
   flashCmd: document.getElementById("flashCmd"),
+  toast: document.getElementById("toast"),
+  batteryBadge: document.getElementById("batteryBadge"),
+  fwVersion: document.getElementById("fwVersion"),
+  vddText: document.getElementById("vddText"),
+  uptimeText: document.getElementById("uptimeText"),
+  resetText: document.getElementById("resetText"),
+  linkText: document.getElementById("linkText"),
+  syncText: document.getElementById("syncText"),
+  shutdownBtn: document.getElementById("shutdownBtn"),
+  ispBtn: document.getElementById("ispBtn"),
 };
 
 const ble = new FireflyBle({
   onState: applyRemoteState,
   onStatus: setStatus,
+  onTelemetry: applyTelemetry,
+  onDisconnect: resetTelemetry,
 });
 
 let applyingRemote = false;
 let wheelHue = 32;
 let wheelSat = 0.65;
+
+function showToast(text) {
+  els.toast.hidden = false;
+  els.toast.textContent = text;
+}
 
 function setStatus(text) {
   els.statusText.textContent = text;
@@ -72,6 +95,41 @@ function setStatus(text) {
   els.statusDot.classList.toggle("on", connected);
   els.connectBtn.disabled = connected;
   els.disconnectBtn.disabled = !connected;
+  els.shutdownBtn.disabled = !connected;
+  els.ispBtn.disabled = !connected;
+  els.linkText.textContent = connected ? "已连接" : "未连接";
+  if (text.includes("同步成功")) showToast("同步成功");
+  else if (text.includes("扫描")) showToast("扫描中");
+  else if (text.includes("正在连接")) showToast("连接中");
+  else if (text.includes("读取设备状态")) showToast("读取状态中");
+  else showToast(text);
+}
+
+function resetTelemetry() {
+  els.batteryBadge.textContent = "未同步";
+  els.batteryBadge.className = "badge";
+  els.fwVersion.textContent = "—";
+  els.vddText.textContent = "—";
+  els.uptimeText.textContent = "—";
+  els.resetText.textContent = "—";
+  els.linkText.textContent = "未连接";
+  els.syncText.textContent = "等待连接";
+  els.shutdownBtn.disabled = true;
+  els.ispBtn.disabled = true;
+}
+
+function applyTelemetry(status) {
+  const label = batteryLabel(status.battery);
+  els.fwVersion.textContent = `v${status.version}`;
+  els.vddText.textContent = `${status.vddMv} mV`;
+  els.uptimeText.textContent = formatUptime(status.uptimeSec);
+  els.resetText.textContent = resetReasonLabel(status.resetReason);
+  els.batteryBadge.textContent = label;
+  els.batteryBadge.className = `badge ${status.battery === 2 ? "bad" : status.battery === 1 ? "warn" : "ok"}`;
+  els.linkText.textContent = ble.connected ? "已连接" : "未连接";
+  els.syncText.textContent = status.idleLeftSec
+    ? `已同步 · 空闲关机还剩 ${formatUptime(status.idleLeftSec)}`
+    : "已同步";
 }
 
 function brightnessPercent(value = state.brightness) {
@@ -121,7 +179,10 @@ function render() {
 
 function send(immediate = false) {
   if (applyingRemote) return;
-  ble.queueState({ ...state }, { immediate });
+  const pending = ble.queueState({ ...state }, { immediate });
+  if (immediate && ble.connected) {
+    pending.then(() => showToast("指令已发送"));
+  }
 }
 
 function applyRemoteState(next) {
@@ -265,7 +326,12 @@ function bindUi() {
   els.connectBtn.addEventListener("click", async () => {
     try {
       await ble.connect();
-      setStatus(`已连接 ${ble.device?.name || "Firefly"}`);
+      setStatus(`同步成功，已连接 ${ble.device?.name || "Firefly"}`);
+      try {
+        await ble.sendCommand(SYS_CMD_STATUS);
+      } catch {
+        // Older firmware can still control the LED without the status command.
+      }
     } catch (error) {
       if (error?.name === "NotFoundError") {
         setStatus("已取消选择设备");
@@ -281,7 +347,32 @@ function bindUi() {
 
   els.disconnectBtn.addEventListener("click", async () => {
     await ble.disconnect();
+    resetTelemetry();
     setStatus("未连接");
+  });
+
+  els.shutdownBtn.addEventListener("click", async () => {
+    const ok = window.confirm("确认远程深度关机？板子会红闪 2 下，然后进入微安级关机。再按 SW1 可唤醒。");
+    if (!ok) return;
+    try {
+      showToast("正在进入深睡");
+      await ble.sendCommand(SYS_CMD_SHUTDOWN);
+      showToast("正在进入深睡");
+    } catch (error) {
+      showToast(error.message || "关机指令发送失败");
+    }
+  });
+
+  els.ispBtn.addEventListener("click", async () => {
+    const ok = window.confirm("确认进入 USB 烧录模式？板子会白闪 3 下。随后请运行：~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex");
+    if (!ok) return;
+    try {
+      showToast("正在进入 USB 烧录模式");
+      await ble.sendCommand(SYS_CMD_ISP);
+      showToast("正在进入 USB 烧录模式，请运行 ~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex");
+    } catch (error) {
+      showToast(error.message || "烧录指令发送失败");
+    }
   });
 
   ["sliderR", "sliderG", "sliderB"].forEach((id) => {
@@ -365,5 +456,6 @@ buildModes();
 bindWheel();
 bindUi();
 render();
+resetTelemetry();
 setStatus("未连接");
 requestAnimationFrame(animatePreview);

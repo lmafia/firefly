@@ -64,7 +64,32 @@ uint32_t CH59x_LowPower(uint32_t time)
     // LOW POWER-sleep模式
     if(!RTCTigFlag)
     {
+        /* Firefly keeps software PWM on TMR0. Sleep stops that timer, so the
+         * board refuses sleep while the LED PWM is running. Internal 32 kHz
+         * LSI is calibrated by HAL; this guard only protects the LED.
+         */
+        extern uint8_t Firefly_AllowSleep(void);
+        extern void Watchdog_Feed(void);
+        if(!Firefly_AllowSleep())
+        {
+            return 3;
+        }
+        /* CH592 WWDG tops out near 559 ms at 60 MHz. Cap one sleep so a
+         * missed TMOS event cannot let the watchdog reset the board.
+         */
+        if(time_sleep > US_TO_RTC(200000))
+        {
+            time_sleep = US_TO_RTC(200000);
+            time = time_curr + time_sleep;
+            if(time >= RTC_MAX_COUNT)
+            {
+                time -= RTC_MAX_COUNT;
+            }
+            RTC_SetTignTime(time);
+        }
+        Watchdog_Feed();
         LowPower_Sleep(RB_PWR_RAM2K | RB_PWR_RAM24K | RB_PWR_EXTEND | RB_XT_PRE_EN );
+        Watchdog_Feed();
         HSECFG_Current(HSE_RCur_100); // 降为额定电流(低功耗函数中提升了HSE偏置电流)
         i = RTC_GetCycle32k();
         while(i == RTC_GetCycle32k());

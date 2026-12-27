@@ -5,6 +5,7 @@
 #include "peripheral.h"
 #include "isp.h"
 #include "shutdown.h"
+#include "watchdog.h"
 
 #define LED_TICK_MS                 20
 #define BUTTON_TICK_MS              20
@@ -19,7 +20,12 @@
 #define BATTERY_LOW_MV              3050
 #define BATTERY_LOW_HITS            4
 
-#define DEFAULT_ADVERTISING_INTERVAL         80
+#define DEFAULT_ADVERTISING_INTERVAL         640 /* 640 * 0.625 ms = 400 ms */
+#define HOUSEKEEP_MS                200
+#define STATUS_NOTIFY_MS            5000
+#define IDLE_SHUTDOWN_SEC           600
+#define LOWBAT_BLINK_MS             350
+#define BATTERY_WARN_MV             3200
 #define DEFAULT_DISCOVERABLE_MODE            GAP_ADTYPE_FLAGS_GENERAL
 #define DEFAULT_DESIRED_MIN_CONN_INTERVAL    12
 #define DEFAULT_DESIRED_MAX_CONN_INTERVAL    40
@@ -87,6 +93,12 @@ static uint8_t g_click_wait = 0;
 static uint8_t g_shutdown_busy = 0;
 static signed short g_adc_rough = 0;
 static uint8_t g_lowbat_hits = 0;
+static uint8_t g_reset_reason = 0;
+static uint32_t g_uptime_ms = 0;
+static uint16_t g_idle_sec = 0;
+static uint16_t g_house_ms = 0;
+static int16_t g_vdd_mv = 3300;
+static uint8_t g_sys_opcode = 0;
 
 static void Peripheral_ProcessTMOSMsg(tmos_event_hdr_t *pMsg);
 static void peripheralStateNotificationCB(gapRole_States_t newState, gapRoleEvent_t *pEvent);
@@ -220,6 +232,22 @@ static void hsvToRgb(uint8_t h, uint8_t *r, uint8_t *g, uint8_t *b)
     }
 }
 
+static uint8_t ledOutputOff(void)
+{
+    return (!g_selftest) && ((!g_power_on) || (g_mode == RGB_MODE_OFF) || (g_brightness == 0));
+}
+
+uint8_t Firefly_AllowSleep(void)
+{
+    /* PWM needs TMR0. Sleep only after the LED output is fully off. */
+    return ledOutputOff() && !Led_PwmRunning() && !g_shutdown_busy;
+}
+
+static void noteActivity(void)
+{
+    g_idle_sec = 0;
+}
+
 static void applyLedFrame(void)
 {
     uint8_t r = 0, g = 0, b = 0;
@@ -230,10 +258,12 @@ static void applyLedFrame(void)
     {
         if(!g_selftest)
         {
-            Led_AllOff();
+            Led_StopPwm();
         }
         return;
     }
+
+    Led_ResumePwm();
 
     switch(g_mode)
     {
@@ -297,6 +327,7 @@ static void publishState(uint8_t notify)
 static void cyclePreset(void)
 {
     g_power_on = TRUE;
+    noteActivity();
     g_preset = (uint8_t)((g_preset + 1) % 7);
 
     switch(g_preset)
@@ -329,9 +360,10 @@ static void cyclePreset(void)
 static void toggleSoftPower(void)
 {
     g_power_on = !g_power_on;
+    noteActivity();
     if(!g_power_on)
     {
-        Led_AllOff();
+        Led_StopPwm();
     }
     publishState(TRUE);
 }
@@ -345,8 +377,10 @@ static void flashWhiteForIsp(void)
     Led_AllOff();
     for(i = 0; i < 3; i++)
     {
+        Watchdog_Feed();
         GPIOB_ResetBits(PIN_LED_ALL);
         mDelaymS(ISP_FLASH_MS);
+        Watchdog_Feed();
         GPIOB_SetBits(PIN_LED_ALL);
         mDelaymS(ISP_FLASH_MS);
     }
@@ -388,8 +422,10 @@ static void waitButtonReleased(void)
         {
             stable = 0;
         }
+        Watchdog_Feed();
         mDelaymS(20);
     }
+    Watchdog_Feed();
     mDelaymS(50);
 }
 
@@ -426,6 +462,101 @@ static int16_t readVddMilliVolt(void)
     return (int16_t)((adc * 1050) / 512 - 3150);
 }
 
+static uint8_t batteryStatusFromMv(int16_t mv)
+{
+    if(mv <= BATTERY_LOW_MV)
+    {
+        return 2;
+    }
+    if(mv <= BATTERY_WARN_MV)
+    {
+        return 1;
+    }
+    return 0;
+}
+
+static void fillStatusPacket(uint8_t *pkt)
+{
+    uint16_t mv = (g_vdd_mv < 0) ? 0 : (uint16_t)g_vdd_mv;
+    uint32_t uptime = g_uptime_ms / 1000;
+    uint16_t idle_left = 0;
+    uint8_t flags = 0;
+
+    if(ledOutputOff() && (peripheralConnList.connHandle == GAP_CONNHANDLE_INIT) &&
+       (g_idle_sec < IDLE_SHUTDOWN_SEC))
+    {
+        idle_left = (uint16_t)(IDLE_SHUTDOWN_SEC - g_idle_sec);
+    }
+
+    flags |= 0x01; /* HAL_SLEEP compiled in, gated while the LED PWM runs */
+    if(Watchdog_IsActive())
+    {
+        flags |= 0x02;
+    }
+    if(!ledOutputOff())
+    {
+        flags |= 0x04;
+    }
+    if(peripheralConnList.connHandle != GAP_CONNHANDLE_INIT)
+    {
+        flags |= 0x08;
+    }
+    if(idle_left)
+    {
+        flags |= 0x10;
+    }
+    if(Firefly_AllowSleep())
+    {
+        flags |= 0x20;
+    }
+
+    pkt[0] = STATUS_PROTO_VER;
+    pkt[1] = FW_VERSION_MAJOR;
+    pkt[2] = FW_VERSION_MINOR;
+    pkt[3] = FW_VERSION_PATCH;
+    pkt[4] = (uint8_t)(mv & 0xFF);
+    pkt[5] = (uint8_t)(mv >> 8);
+    pkt[6] = batteryStatusFromMv(g_vdd_mv);
+    pkt[7] = g_reset_reason;
+    pkt[8] = (uint8_t)(uptime & 0xFF);
+    pkt[9] = (uint8_t)((uptime >> 8) & 0xFF);
+    pkt[10] = (uint8_t)((uptime >> 16) & 0xFF);
+    pkt[11] = (uint8_t)((uptime >> 24) & 0xFF);
+    pkt[12] = (uint8_t)(idle_left & 0xFF);
+    pkt[13] = (uint8_t)(idle_left >> 8);
+    pkt[14] = flags;
+    pkt[15] = 0;
+}
+
+static void publishStatus(uint8_t notify)
+{
+    uint8_t pkt[STATUS_PKT_LEN];
+
+    fillStatusPacket(pkt);
+    RgbProfile_SetParameter(RGBPROFILE_CHAR_STATUS, STATUS_PKT_LEN, pkt);
+    if(notify && (peripheralConnList.connHandle != GAP_CONNHANDLE_INIT))
+    {
+        tmos_set_event(Peripheral_TaskID, SBP_STATUS_EVT);
+    }
+}
+
+static void blinkLowBatteryWarning(void)
+{
+    uint8_t i;
+
+    Led_StopPwm();
+    for(i = 0; i < 3; i++)
+    {
+        Watchdog_Feed();
+        GPIOB_ResetBits(PIN_LED_R);
+        mDelaymS(LOWBAT_BLINK_MS);
+        Watchdog_Feed();
+        GPIOB_SetBits(PIN_LED_ALL);
+        mDelaymS(LOWBAT_BLINK_MS);
+    }
+    Led_AllOff();
+}
+
 static void pollLowBattery(void)
 {
     int16_t mv;
@@ -436,6 +567,12 @@ static void pollLowBattery(void)
     }
 
     mv = readVddMilliVolt();
+    if(mv >= 2000)
+    {
+        g_vdd_mv = mv;
+    }
+    publishStatus(TRUE);
+
     if(mv < 2000 || mv > BATTERY_LOW_MV)
     {
         g_lowbat_hits = 0;
@@ -449,7 +586,61 @@ static void pollLowBattery(void)
     if(g_lowbat_hits >= BATTERY_LOW_HITS)
     {
         g_shutdown_busy = 1;
+        blinkLowBatteryWarning();
         Power_EnterDeepShutdown(peripheralConnList.connHandle);
+    }
+}
+
+static void pollIdleShutdown(void)
+{
+    if(g_selftest || g_shutdown_busy)
+    {
+        return;
+    }
+    if(!ledOutputOff() || (peripheralConnList.connHandle != GAP_CONNHANDLE_INIT))
+    {
+        g_idle_sec = 0;
+        return;
+    }
+    if(g_idle_sec < IDLE_SHUTDOWN_SEC)
+    {
+        g_idle_sec++;
+    }
+    if(g_idle_sec >= IDLE_SHUTDOWN_SEC)
+    {
+        g_shutdown_busy = 1;
+        Power_EnterDeepShutdown(peripheralConnList.connHandle);
+    }
+}
+
+static void runSystemCommand(void)
+{
+    uint8_t opcode = g_sys_opcode;
+    g_sys_opcode = 0;
+
+    if(opcode == SYS_CMD_STATUS)
+    {
+        g_vdd_mv = readVddMilliVolt();
+        publishStatus(TRUE);
+        return;
+    }
+    if(opcode == SYS_CMD_SHUTDOWN)
+    {
+        g_shutdown_busy = 1;
+        blinkShutdownFeedback();
+        Power_EnterDeepShutdown(peripheralConnList.connHandle);
+        return;
+    }
+    if(opcode == SYS_CMD_ISP)
+    {
+        flashWhiteForIsp();
+        if(peripheralConnList.connHandle != GAP_CONNHANDLE_INIT)
+        {
+            GAPRole_TerminateLink(peripheralConnList.connHandle);
+            Watchdog_Feed();
+            mDelaymS(30);
+        }
+        Isp_EnterBootloader();
     }
 }
 
@@ -477,6 +668,7 @@ static void pollButton(void)
     {
         if(g_btn_down)
         {
+            noteActivity();
             if(g_btn_ticks < 0xFFFF)
             {
                 g_btn_ticks++;
@@ -514,6 +706,7 @@ static void pollButton(void)
     g_btn_stable = raw;
     if(raw == 0)
     {
+        noteActivity();
         g_btn_down = 1;
         g_btn_ticks = 0;
         g_btn_long_fired = 0;
@@ -545,6 +738,7 @@ static void runSelfTest(void)
     switch(g_selftest)
     {
         case 1:
+            Led_ResumePwm();
             Led_SetDuty(255, 0, 0);
             g_selftest = 2;
             tmos_start_task(Peripheral_TaskID, SBP_SELFTEST_EVT, MS1_TO_SYSTEM_TIME(SELFTEST_STEP_MS));
@@ -608,7 +802,9 @@ void Peripheral_Init(void)
     RgbProfile_AddService(RGBPROFILE_SERVICE);
 
     GGS_SetParameter(GGS_DEVICE_NAME_ATT, GAP_DEVICE_NAME_LEN, attDeviceName);
+    g_reset_reason = (uint8_t)(R8_RESET_STATUS & RB_RESET_FLAG);
     publishState(FALSE);
+    publishStatus(FALSE);
     peripheralInitConnItem(&peripheralConnList);
     RgbProfile_RegisterAppCBs(&Peripheral_RgbProfileCBs);
 
@@ -622,7 +818,11 @@ void Peripheral_Init(void)
     ADC_InterBATSampInit();
     g_adc_rough = ADC_DataCalib_Rough();
     ADC_DisablePower();
+    g_vdd_mv = readVddMilliVolt();
+    publishStatus(FALSE);
     tmos_start_task(Peripheral_TaskID, SBP_BATTERY_EVT, MS1_TO_SYSTEM_TIME(BATTERY_TICK_MS));
+    tmos_start_task(Peripheral_TaskID, SBP_HOUSEKEEP_EVT, MS1_TO_SYSTEM_TIME(HOUSEKEEP_MS));
+    tmos_start_task(Peripheral_TaskID, SBP_STATUS_EVT, MS1_TO_SYSTEM_TIME(STATUS_NOTIFY_MS));
 }
 
 static void peripheralInitConnItem(peripheralConnItem_t *list)
@@ -709,6 +909,50 @@ uint16_t Peripheral_ProcessEvent(uint8_t task_id, uint16_t events)
         return (events ^ SBP_BATTERY_EVT);
     }
 
+    if(events & SBP_HOUSEKEEP_EVT)
+    {
+        tmos_start_task(Peripheral_TaskID, SBP_HOUSEKEEP_EVT, MS1_TO_SYSTEM_TIME(HOUSEKEEP_MS));
+        Watchdog_Feed();
+        g_uptime_ms += HOUSEKEEP_MS;
+        g_house_ms = (uint16_t)(g_house_ms + HOUSEKEEP_MS);
+        if(g_house_ms >= 1000)
+        {
+            g_house_ms = (uint16_t)(g_house_ms - 1000);
+            pollIdleShutdown();
+        }
+        return (events ^ SBP_HOUSEKEEP_EVT);
+    }
+
+    if(events & SBP_STATUS_EVT)
+    {
+        attHandleValueNoti_t noti;
+        uint8_t pkt[STATUS_PKT_LEN];
+
+        tmos_start_task(Peripheral_TaskID, SBP_STATUS_EVT, MS1_TO_SYSTEM_TIME(STATUS_NOTIFY_MS));
+        if(peripheralConnList.connHandle != GAP_CONNHANDLE_INIT)
+        {
+            fillStatusPacket(pkt);
+            RgbProfile_SetParameter(RGBPROFILE_CHAR_STATUS, STATUS_PKT_LEN, pkt);
+            noti.len = STATUS_PKT_LEN;
+            noti.pValue = GATT_bm_alloc(peripheralConnList.connHandle, ATT_HANDLE_VALUE_NOTI, noti.len, NULL, 0);
+            if(noti.pValue)
+            {
+                tmos_memcpy(noti.pValue, pkt, noti.len);
+                if(RgbProfile_NotifyStatus(peripheralConnList.connHandle, &noti) != SUCCESS)
+                {
+                    GATT_bm_free((gattMsg_t *)&noti, ATT_HANDLE_VALUE_NOTI);
+                }
+            }
+        }
+        return (events ^ SBP_STATUS_EVT);
+    }
+
+    if(events & SBP_SYS_CMD_EVT)
+    {
+        runSystemCommand();
+        return (events ^ SBP_SYS_CMD_EVT);
+    }
+
     return 0;
 }
 
@@ -756,7 +1000,9 @@ static void peripheralStateNotificationCB(gapRole_States_t newState, gapRoleEven
                 gapEstLinkReqEvent_t *event = (gapEstLinkReqEvent_t *)pEvent;
                 peripheralConnList.connHandle = event->connectionHandle;
                 peripheralMTU = ATT_MTU_SIZE;
+                noteActivity();
                 publishState(TRUE);
+                publishStatus(TRUE);
             }
             break;
 
@@ -779,11 +1025,23 @@ static void peripheralStateNotificationCB(gapRole_States_t newState, gapRoleEven
 
 static void rgbProfileChangeCB(uint8_t paramID, uint8_t *pValue, uint16_t len)
 {
+    if(paramID == RGBPROFILE_CHAR_COMMAND)
+    {
+        if((len >= SYS_CMD_LEN) && (pValue[0] == SYS_CMD_MAGIC0) && (pValue[1] == SYS_CMD_MAGIC1))
+        {
+            g_sys_opcode = pValue[2];
+            tmos_set_event(Peripheral_TaskID, SBP_SYS_CMD_EVT);
+        }
+        return;
+    }
+
     if((paramID != RGBPROFILE_CHAR_CTRL) ||
        ((len != RGB_PKT_LEN) && (len != RGB_PKT_LEN_LEGACY)))
     {
         return;
     }
+
+    noteActivity();
 
     g_mode = pValue[0];
     g_r = pValue[1];

@@ -1,6 +1,12 @@
 export const DEVICE_NAME = "Firefly";
 export const SERVICE_UUID = "19b10000-e8f2-537e-4f6c-d104768a1214";
 export const CHAR_UUID = "19b10001-e8f2-537e-4f6c-d104768a1214";
+export const STATUS_UUID = "19b10002-e8f2-537e-4f6c-d104768a1214";
+export const COMMAND_UUID = "19b10003-e8f2-537e-4f6c-d104768a1214";
+export const STATUS_PKT_LEN = 16;
+export const SYS_CMD_SHUTDOWN = 0x01;
+export const SYS_CMD_ISP = 0x02;
+export const SYS_CMD_STATUS = 0x03;
 
 export const MODES = [
   { id: 0, key: "off", label: "关灯" },
@@ -84,6 +90,57 @@ export function breathLevel(phase01, start, end) {
 export function gamma8(value) {
   const v = Math.max(0, Math.min(255, value));
   return (v * v) / 255;
+}
+
+export function encodeCommand(opcode) {
+  return Uint8Array.of(0x46, 0x46, opcode);
+}
+
+export function decodeStatus(view) {
+  const bytes = view instanceof DataView
+    ? new Uint8Array(view.buffer, view.byteOffset, view.byteLength)
+    : view;
+  if (!bytes || bytes.length < STATUS_PKT_LEN) {
+    return null;
+  }
+  const uptime = bytes[8] | (bytes[9] << 8) | (bytes[10] << 16) | (bytes[11] << 24);
+  return {
+    proto: bytes[0],
+    version: `${bytes[1]}.${bytes[2]}.${bytes[3]}`,
+    vddMv: bytes[4] | (bytes[5] << 8),
+    battery: bytes[6],
+    resetReason: bytes[7],
+    uptimeSec: uptime >>> 0,
+    idleLeftSec: bytes[12] | (bytes[13] << 8),
+    flags: bytes[14],
+  };
+}
+
+export function batteryLabel(code) {
+  if (code === 2) return "极低";
+  if (code === 1) return "偏低";
+  return "正常";
+}
+
+export function resetReasonLabel(code) {
+  switch (code) {
+    case 0: return "软件复位";
+    case 1: return "上电复位";
+    case 2: return "看门狗复位";
+    case 3: return "外部复位";
+    case 5: return "关机唤醒";
+    default: return "唤醒复位";
+  }
+}
+
+export function formatUptime(seconds) {
+  const total = Math.max(0, Number(seconds) || 0);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) return `${h} 小时 ${m} 分 ${s} 秒`;
+  if (m > 0) return `${m} 分 ${s} 秒`;
+  return `${s} 秒`;
 }
 
 export function clampByte(value) {

@@ -9,6 +9,7 @@ static volatile uint8_t s_duty_r;
 static volatile uint8_t s_duty_g;
 static volatile uint8_t s_duty_b;
 static volatile uint8_t s_pwm_cnt;
+static uint8_t s_pwm_running;
 
 void Led_SetDuty(uint8_t r, uint8_t g, uint8_t b)
 {
@@ -28,7 +29,25 @@ void Led_StopPwm(void)
     PFIC_DisableIRQ(TMR0_IRQn);
     TMR0_ITCfg(DISABLE, TMR0_3_IT_CYC_END);
     TMR0_Disable();
+    s_pwm_running = 0;
     Led_AllOff();
+}
+
+void Led_ResumePwm(void)
+{
+    if(s_pwm_running)
+    {
+        return;
+    }
+    TMR0_TimerInit(FREQ_SYS / 32000);
+    TMR0_ITCfg(ENABLE, TMR0_3_IT_CYC_END);
+    PFIC_EnableIRQ(TMR0_IRQn);
+    s_pwm_running = 1;
+}
+
+uint8_t Led_PwmRunning(void)
+{
+    return s_pwm_running;
 }
 
 void Led_Init(void)
@@ -42,9 +61,8 @@ void Led_Init(void)
     GPIOB_ModeCfg(PIN_LED_ALL, GPIO_ModeOut_PP_20mA);
     Led_AllOff();
 
-    TMR0_TimerInit(FREQ_SYS / 32000);
-    TMR0_ITCfg(ENABLE, TMR0_3_IT_CYC_END);
-    PFIC_EnableIRQ(TMR0_IRQn);
+    s_pwm_running = 0;
+    Led_ResumePwm();
 }
 
 __INTERRUPT

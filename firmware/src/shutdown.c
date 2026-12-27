@@ -2,6 +2,7 @@
 #include "board.h"
 #include "led.h"
 #include "shutdown.h"
+#include "watchdog.h"
 
 /* CH592D QFN20 GPIO that exist on this package:
  *   PA10/PA11  32 MHz crystal
@@ -169,6 +170,11 @@ void Power_EnterDeepShutdown(uint16_t connHandle)
         GAPRole_TerminateLink(connHandle);
     }
     mDelaymS(30);
+
+    /* Shutdown wake is a reset. A watchdog timeout during that window would
+     * look like a crash and could fight the GPIO wake setup.
+     */
+    Watchdog_Stop();
 
     Led_StopPwm();
     shutdown_stop_radios_and_clocks();

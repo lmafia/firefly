@@ -24,6 +24,7 @@ C_SRCS := \
   $(SRC_DIR)/led.c \
   $(SRC_DIR)/isp.c \
   $(SRC_DIR)/shutdown.c \
+  $(SRC_DIR)/watchdog.c \
   $(SDK)/BLE/HAL/MCU.c \
   $(SDK)/BLE/HAL/RTC.c \
   $(SDK)/BLE/HAL/SLEEP.c \
@@ -53,7 +54,7 @@ INCLUDES := \
 DEFS := \
   -DCLK_OSC32K=1 \
   -DDCDC_ENABLE=FALSE \
-  -DHAL_SLEEP=FALSE \
+  -DHAL_SLEEP=TRUE \
   -DCENTRAL_MAX_CONNECTION=0 \
   -DPERIPHERAL_MAX_CONNECTION=1 \
   -DHAL_LED=FALSE \

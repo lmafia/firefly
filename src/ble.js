@@ -1,4 +1,14 @@
-import { CHAR_UUID, DEVICE_NAME, SERVICE_UUID, decodePacket, encodePacket } from "./protocol.js";
+import {
+  CHAR_UUID,
+  COMMAND_UUID,
+  DEVICE_NAME,
+  SERVICE_UUID,
+  STATUS_UUID,
+  decodePacket,
+  decodeStatus,
+  encodeCommand,
+  encodePacket,
+} from "./protocol.js";
 
 export function bluetoothSupport() {
   if (!window.isSecureContext) {
@@ -11,11 +21,15 @@ export function bluetoothSupport() {
 }
 
 export class FireflyBle {
-  constructor({ onState, onStatus }) {
+  constructor({ onState, onStatus, onTelemetry, onDisconnect }) {
     this.onState = onState;
     this.onStatus = onStatus;
+    this.onTelemetry = onTelemetry;
+    this.onDisconnect = onDisconnect;
     this.device = null;
     this.characteristic = null;
+    this.statusCharacteristic = null;
+    this.commandCharacteristic = null;
     this.writeChain = Promise.resolve();
     this.pending = null;
     this.timer = 0;
@@ -42,7 +56,10 @@ export class FireflyBle {
 
     this.device.addEventListener("gattserverdisconnected", () => {
       this.characteristic = null;
+      this.statusCharacteristic = null;
+      this.commandCharacteristic = null;
       this.onStatus?.("已断开");
+      this.onDisconnect?.();
     });
 
     this.onStatus?.("正在连接 GATT…");
@@ -68,7 +85,44 @@ export class FireflyBle {
       // Some stacks require notify-only first read; ignore.
     }
 
-    this.onStatus?.(`已连接 ${this.device.name || DEVICE_NAME}`);
+    this.onStatus?.("正在读取设备状态…");
+    try {
+      this.statusCharacteristic = await service.getCharacteristic(STATUS_UUID);
+      try {
+        await this.statusCharacteristic.startNotifications();
+        this.statusCharacteristic.addEventListener("characteristicvaluechanged", (event) => {
+          const status = decodeStatus(event.target.value);
+          if (status) this.onTelemetry?.(status);
+        });
+      } catch {
+        // Status notify is optional if the read succeeds.
+      }
+      const statusValue = await this.statusCharacteristic.readValue();
+      const status = decodeStatus(statusValue);
+      if (status) this.onTelemetry?.(status);
+    } catch {
+      this.statusCharacteristic = null;
+    }
+
+    try {
+      this.commandCharacteristic = await service.getCharacteristic(COMMAND_UUID);
+    } catch {
+      this.commandCharacteristic = null;
+    }
+
+    this.onStatus?.(`同步成功，已连接 ${this.device.name || DEVICE_NAME}`);
+  }
+
+  async sendCommand(opcode) {
+    if (!this.commandCharacteristic) {
+      throw new Error("当前固件没有系统命令通道，请先烧录 v1.2.0。");
+    }
+    const payload = encodeCommand(opcode);
+    if (this.commandCharacteristic.properties.writeWithoutResponse) {
+      await this.commandCharacteristic.writeValueWithoutResponse(payload);
+    } else {
+      await this.commandCharacteristic.writeValue(payload);
+    }
   }
 
   async disconnect() {
@@ -81,6 +135,8 @@ export class FireflyBle {
       this.device.gatt.disconnect();
     }
     this.characteristic = null;
+    this.statusCharacteristic = null;
+    this.commandCharacteristic = null;
     this.onStatus?.("已断开");
   }
 

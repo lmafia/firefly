@@ -1,5 +1,6 @@
 #include "board.h"
 #include "isp.h"
+#include "watchdog.h"
 
 /* CH592 factory BootLoader, BTVER 02.30 / v2.3.0.
  *
@@ -146,6 +147,11 @@ void SW_Handler(void)
 
 void Isp_EnterBootloader(void)
 {
+    /* Watchdog must be off before USB ISP. A reset here would drop the
+     * bootloader and, on a potted board, leave no easy recovery path.
+     */
+    Watchdog_Stop();
+
     /* SW_Handler runs in machine mode. Main runs in user mode after the
      * official startup mret, where a direct bootloader jump is not reliable.
      */
@@ -154,4 +160,43 @@ void Isp_EnterBootloader(void)
     while(1)
     {
     }
+}
+
+void EarlyBoot_HoldForIsp(void)
+{
+    uint16_t held_ms = 0;
+
+    R16_PIN_ALTERNATE |= RB_DEBUG_EN;
+    GPIOB_ModeCfg(PIN_BUTTON, GPIO_ModeIN_PU);
+    GPIOB_SetBits(PIN_LED_ALL);
+    GPIOB_ModeCfg(PIN_LED_ALL, GPIO_ModeOut_PP_5mA);
+
+    if(GPIOB_ReadPortPin(PIN_BUTTON))
+    {
+        return;
+    }
+
+    while(held_ms < 3000)
+    {
+        if(GPIOB_ReadPortPin(PIN_BUTTON))
+        {
+            return;
+        }
+        mDelaymS(20);
+        held_ms = (uint16_t)(held_ms + 20);
+    }
+
+    GPIOB_ResetBits(PIN_LED_ALL);
+    mDelaymS(120);
+    GPIOB_SetBits(PIN_LED_ALL);
+    mDelaymS(120);
+    GPIOB_ResetBits(PIN_LED_ALL);
+    mDelaymS(120);
+    GPIOB_SetBits(PIN_LED_ALL);
+    mDelaymS(120);
+    GPIOB_ResetBits(PIN_LED_ALL);
+    mDelaymS(120);
+    GPIOB_SetBits(PIN_LED_ALL);
+
+    Isp_EnterBootloader();
 }
