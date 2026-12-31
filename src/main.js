@@ -215,7 +215,8 @@ function buildScenes() {
     btn.dataset.scene = scene.name;
     const hex = rgbToHex(scene.r, scene.g, scene.b);
     const orbClass = scene.mode === 0 ? "orb off" : scene.mode === 3 ? "orb rainbow" : "orb";
-    const swatch = scene.mode === 0 ? "" : `style="color:${hex}"`;
+    const orbRgb = scene.mode === 3 ? "255, 178, 74" : `${scene.r}, ${scene.g}, ${scene.b}`;
+    const swatch = scene.mode === 0 ? "" : `style="color:${hex};--orb-rgb:${orbRgb}"`;
     btn.innerHTML = `<span class="${orbClass}" ${swatch}><i></i></span><span>${scene.name}</span>`;
     btn.addEventListener("click", () => applyScene(scene));
     els.scenes.appendChild(btn);
