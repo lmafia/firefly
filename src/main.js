@@ -624,6 +624,9 @@ function animatePreview(now) {
   requestAnimationFrame(animatePreview);
 }
 
+const glowMaskUrl = new URL("./mascot/firefly-glow.webp", window.location.href).href;
+els.firefly.style.setProperty("--glow-mask", `url("${glowMaskUrl}")`);
+
 buildScenes();
 buildSwatches();
 buildModes();
