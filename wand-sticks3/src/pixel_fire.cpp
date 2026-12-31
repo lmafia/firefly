@@ -562,7 +562,7 @@ int pixelFireBottom() {
 }
 
 void pixelHudDraw(M5Canvas &canvas, bool connected, bool connecting, bool voltage_low,
-                  const char *voltage_text, int battery_pct) {
+                  const char *voltage_text, int battery_pct, const char *mode_glyph) {
   static const uint8_t ble_on[] = {0x18, 0x24, 0x5A, 0x24, 0x5A, 0x24, 0x18, 0x00};
   static const uint8_t ble_off[] = {0x18, 0x24, 0x42, 0x24, 0x42, 0x24, 0x18, 0x00};
   static const uint8_t bolt[] = {0x10, 0x30, 0x60, 0xF8, 0x30, 0x60, 0x40, 0x00};
@@ -581,6 +581,13 @@ void pixelHudDraw(M5Canvas &canvas, bool connected, bool connecting, bool voltag
     }
   }
   canvas.fillRect(15, 8, 4, 4, dot);
+
+  canvas.setFont(&fonts::efontCN_12);
+  if (mode_glyph != nullptr && mode_glyph[0] != 0) {
+    canvas.setTextDatum(middle_left);
+    canvas.setTextColor(0xFFE0, 0x0841);
+    canvas.drawString(mode_glyph, 22, 10);
+  }
 
   canvas.setFont(&fonts::efontCN_12);
   canvas.setTextDatum(middle_left);

@@ -45,7 +45,7 @@ npm run firmware
 
 ## StickS3 魔法棒
 
-`wand-sticks3/` 是给 M5Stack StickS3 用的萤火虫遥控器。短按 `BtnB` 切换萤光 / 暖金 / 冰蓝 / 烈红 / 翠绿 / 彩虹 / 深睡；按住 `BtnA` 蓄力后甩腕施法。顶部状态栏会读取 Firefly 的 16 字节状态包，并在早期低电量预警时把电压标红。编译说明见 [wand-sticks3/README.md](wand-sticks3/README.md)。
+`wand-sticks3/` 是给 M5Stack StickS3 用的萤火虫遥控器。长按 `BtnB` 约 0.75 秒，可在切灯模式和画符模式之间切换。切灯模式里，短按 `BtnB` 切换萤光 / 暖金 / 冰蓝 / 烈红 / 翠绿 / 彩虹 / 深睡，按住 `BtnA` 蓄力后甩腕施法。画符模式里，按住 `BtnA` 画出横线、十字、圆、上尖角、下尖角或下劈，分别对应萤光、暖金、彩虹、烈红、冰蓝和熄灭。顶部状态栏会读取 Firefly 的 16 字节状态包，并在早期低电量预警时把电压标红。编译说明见 [wand-sticks3/README.md](wand-sticks3/README.md)。
 
 ## 协议
 

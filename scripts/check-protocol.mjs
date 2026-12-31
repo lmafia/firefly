@@ -50,6 +50,8 @@ assert(board.includes("#define FIREFLY_GLOW_G         255"), "firefly glow green
 assert(board.includes("#define FIREFLY_GLOW_B         28"), "firefly glow blue");
 assert(peripheral.includes("fireflyEnvelope"), "firmware firefly envelope");
 assert(wandMain.includes('"萤光"'), "wand default spell is firefly glow");
+assert(wandMain.includes("g_gesture_mode"), "wand has gesture casting mode");
+assert(wandMain.includes("kBtnBModeMs = 750"), "wand mode toggle hold");
 assert(board.includes("#define STATUS_PKT_LEN     16"), "status packet length");
 assert(board.includes("#define STATUS_FLAG_LOWBAT_WARN  0x40"), "firmware warn flag");
 assert(peripheral.includes("'F', 'i', 'r', 'e', 'f', 'l', 'y'"), "scan response name");

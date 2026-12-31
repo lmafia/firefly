@@ -4,6 +4,7 @@
 
 #include "firefly_ble.h"
 #include "firefly_protocol.h"
+#include "gesture.h"
 #include "pixel_fire.h"
 #include "wand_audio.h"
 
@@ -11,6 +12,7 @@ namespace {
 
 constexpr uint8_t kSpellCount = 7;
 constexpr uint32_t kBtnBHoldMs = 350;
+constexpr uint32_t kBtnBModeMs = 750;
 constexpr uint32_t kGestureCooldownMs = 700;
 constexpr uint32_t kPostCastLockMs = 1200;
 constexpr float kCastMinBrightnessPct = 12.0f;
@@ -58,6 +60,17 @@ uint32_t g_last_gesture_ms = 0;
 uint32_t g_cast_flash_until = 0;
 uint32_t g_extinguish_until = 0;
 int g_last_bright_step = -1;
+bool g_gesture_mode = false;
+bool g_mode_toggled = false;
+bool g_drawing = false;
+uint32_t g_last_imu_ms = 0;
+uint32_t g_toast_until = 0;
+const char *g_toast = "";
+uint32_t g_miss_until = 0;
+float g_gyro_bias_x = 0;
+float g_gyro_bias_y = 0;
+float g_last_gx = 0;
+float g_last_gy = 0;
 
 float g_grav_x = 0;
 float g_grav_y = 0;
@@ -94,14 +107,26 @@ void fillControl(uint8_t packet[FIREFLY_PKT_LEN], uint8_t mode, uint8_t brightne
   packet[7] = 255;
 }
 
-void sendCurrentSpell(uint8_t brightness_pct) {
-  if (g_spell == 6) {
+void sendSpell(uint8_t spell, uint8_t brightness_pct) {
+  if (spell == 6) {
     fireflyBleSendShutdown();
     return;
   }
+  const Spell &item = kSpells[spell];
   uint8_t packet[FIREFLY_PKT_LEN];
-  fillControl(packet, kSpells[g_spell].mode, brightness_pct);
+  packet[0] = item.mode;
+  packet[1] = item.r;
+  packet[2] = item.g;
+  packet[3] = item.b;
+  packet[4] = pctToByte(brightness_pct);
+  packet[5] = item.period_ds;
+  packet[6] = 10;
+  packet[7] = 255;
   fireflyBleSendControl(packet);
+}
+
+void sendCurrentSpell(uint8_t brightness_pct) {
+  sendSpell(g_spell, brightness_pct);
 }
 
 void sendOff() {
@@ -206,6 +231,12 @@ void updateImu(float *roll_deg, bool *cast_flick, bool *down_flick) {
   float gx = 0, gy = 0, gz = 0;
   M5.Imu.getAccel(&ax, &ay, &az);
   M5.Imu.getGyro(&gx, &gy, &gz);
+  g_last_gx = gx;
+  g_last_gy = gy;
+  if (!g_drawing && gyroMag(gx, gy, gz) < 18.0f) {
+    g_gyro_bias_x = g_gyro_bias_x * 0.98f + gx * 0.02f;
+    g_gyro_bias_y = g_gyro_bias_y * 0.98f + gy * 0.02f;
+  }
 
   g_grav_x = g_grav_x * 0.90f + ax * 0.10f;
   g_grav_y = g_grav_y * 0.90f + ay * 0.10f;
@@ -270,9 +301,13 @@ void drawUi() {
   if (wand_pct < 0) wand_pct = 0;
   if (wand_pct > 100) wand_pct = 100;
 
-  pixelHudDraw(g_canvas, link == FIREFLY_CONNECTED, link == FIREFLY_CONNECTING, low, line, wand_pct);
+  pixelHudDraw(g_canvas, link == FIREFLY_CONNECTED, link == FIREFLY_CONNECTING, low, line, wand_pct,
+               g_gesture_mode ? "符" : "灯");
 
   pixelFireDraw(g_canvas);
+  if (g_drawing && gestureHasTrail()) {
+    gestureDrawTrail(g_canvas, pixelFireTone(28));
+  }
   int hud_top = pixelFireBottom();
   g_canvas.fillRect(0, hud_top, 135, 240 - hud_top, TFT_BLACK);
 
@@ -285,6 +320,18 @@ void drawUi() {
     g_canvas.drawString(line, 67, 30);
     int filled = (g_brightness_pct - 10) * 10 / 90;
     drawPixelBar(18, 38, 10, filled);
+  }
+
+  if (millis() < g_toast_until) {
+    g_canvas.setFont(&fonts::efontCN_16);
+    g_canvas.setTextDatum(middle_center);
+    g_canvas.setTextColor(0xFFE0, TFT_BLACK);
+    g_canvas.drawString(g_toast, 67, 32);
+  } else if (millis() < g_miss_until) {
+    g_canvas.setFont(&fonts::efontCN_16);
+    g_canvas.setTextDatum(middle_center);
+    g_canvas.setTextColor(0x8410, TFT_BLACK);
+    g_canvas.drawString("未识别", 67, 32);
   }
 
   g_canvas.setFont(&fonts::efontCN_16);
@@ -320,7 +367,9 @@ void setup() {
   wandAudioBegin();
   fireflyBleBegin();
   pixelFireBegin();
+  gestureBegin();
   pixelFireSetSpell(g_spell);
+  g_last_imu_ms = millis();
 }
 
 void loop() {
@@ -346,7 +395,18 @@ void loop() {
     g_btn_b_armed = true;
     wakeFlame();
   }
-  if (g_btn_b_armed && M5.BtnB.isPressed() && (now - g_btn_b_down_ms) >= kBtnBHoldMs) {
+  if (g_btn_b_armed && M5.BtnB.isPressed() && (now - g_btn_b_down_ms) >= kBtnBModeMs && !g_mode_toggled) {
+    g_gesture_mode = !g_gesture_mode;
+    g_mode_toggled = true;
+    g_adjusting = false;
+    g_drawing = false;
+    gestureReset();
+    g_toast = g_gesture_mode ? "画符" : "切灯";
+    g_toast_until = now + 900;
+    wandAudioSpell(g_spell);
+  }
+  if (g_btn_b_armed && M5.BtnB.isPressed() && (now - g_btn_b_down_ms) >= kBtnBHoldMs &&
+      (now - g_btn_b_down_ms) < kBtnBModeMs && !g_mode_toggled) {
     if (!g_adjusting) {
       g_adjusting = true;
       g_last_bright_step = g_brightness_pct;
@@ -370,10 +430,12 @@ void loop() {
   if (M5.BtnB.wasReleased()) {
     if (g_adjusting) {
       g_adjusting = false;
-    } else if (g_btn_b_armed && (now - g_btn_b_down_ms) < kBtnBHoldMs && !M5.BtnA.isPressed()) {
+    } else if (!g_mode_toggled && g_btn_b_armed && (now - g_btn_b_down_ms) < kBtnBHoldMs &&
+               !M5.BtnA.isPressed()) {
       cycleSpell();
     }
     g_btn_b_armed = false;
+    g_mode_toggled = false;
   }
 
   if (g_btn_a_holdoff && !M5.BtnA.isPressed()) {
@@ -381,7 +443,65 @@ void loop() {
     g_cast_this_press = false;
   }
 
-  if (M5.BtnA.isPressed() && !g_adjusting && !g_btn_a_holdoff) {
+  if (g_gesture_mode) {
+    if (M5.BtnA.isPressed() && !g_adjusting && !g_btn_a_holdoff) {
+      wakeFlame();
+      if (!g_drawing) {
+        g_drawing = true;
+        gestureReset();
+      }
+      float dt = (now - g_last_imu_ms) / 1000.0f;
+      float yaw = g_last_gy - g_gyro_bias_y;
+      float pitch = g_last_gx - g_gyro_bias_x;
+      if (fabsf(yaw) < 4.0f) yaw = 0;
+      if (fabsf(pitch) < 4.0f) pitch = 0;
+      gestureAddSample(yaw, -pitch, dt);
+      if (cast_flick && gesturePointCount() >= 8) {
+        GestureId id = gestureRecognize();
+        g_drawing = false;
+        g_btn_a_holdoff = true;
+        if (id == GESTURE_NONE) {
+          g_miss_until = now + 700;
+          wandAudioFizzle();
+        } else if (id == GESTURE_DOWN) {
+          extinguish();
+        } else {
+          uint8_t spell = 0;
+          if (id == GESTURE_CROSS) spell = 1;
+          else if (id == GESTURE_VEE) spell = 2;
+          else if (id == GESTURE_CARET) spell = 3;
+          else if (id == GESTURE_CIRCLE) spell = 5;
+          g_spell = spell;
+          pixelFireSetSpell(g_spell);
+          g_charge = 1.0f;
+          castSpell();
+        }
+        gestureReset();
+      }
+    } else if (M5.BtnA.wasReleased()) {
+      if (g_drawing) {
+        GestureId id = gestureRecognize();
+        g_drawing = false;
+        if (id == GESTURE_NONE) {
+          g_miss_until = now + 700;
+          wandAudioFizzle();
+        } else if (id == GESTURE_DOWN) {
+          extinguish();
+        } else {
+          uint8_t spell = 0;
+          if (id == GESTURE_CROSS) spell = 1;
+          else if (id == GESTURE_VEE) spell = 2;
+          else if (id == GESTURE_CARET) spell = 3;
+          else if (id == GESTURE_CIRCLE) spell = 5;
+          g_spell = spell;
+          pixelFireSetSpell(g_spell);
+          g_charge = 1.0f;
+          castSpell();
+        }
+        gestureReset();
+      }
+    }
+  } else if (M5.BtnA.isPressed() && !g_adjusting && !g_btn_a_holdoff) {
     wakeFlame();
     if (!g_charging) {
       g_charging = true;
@@ -402,6 +522,7 @@ void loop() {
       beginDissipate();
     }
   }
+  g_last_imu_ms = now;
 
   if (g_dissipating) {
     g_charge -= 0.035f;
