@@ -17,8 +17,8 @@ static const gattAttrType_t rgbProfileService = {ATT_UUID_SIZE, rgbProfileServUU
 static uint8_t rgbProfileCharProps = GATT_PROP_READ | GATT_PROP_WRITE |
                                      GATT_PROP_WRITE_NO_RSP | GATT_PROP_NOTIFY;
 static uint8_t rgbProfileCharValue[RGB_PKT_LEN] = {
-    RGB_MODE_BREATH, 160, 0, 255, 200,
-    RGB_BREATH_PERIOD_DEF, RGB_BREATH_START_DEF, RGB_BREATH_END_DEF
+    RGB_MODE_BREATH, FIREFLY_GLOW_R, FIREFLY_GLOW_G, FIREFLY_GLOW_B, FIREFLY_GLOW_BRIGHT,
+    FIREFLY_GLOW_PERIOD_DS, FIREFLY_GLOW_START, FIREFLY_GLOW_END
 };
 static gattCharCfg_t rgbProfileCharCfg[PERIPHERAL_MAX_CONNECTION];
 static uint8_t rgbProfileCharUserDesp[] = "RGB Control\0";

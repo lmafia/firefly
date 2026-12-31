@@ -7,6 +7,7 @@ export const STATUS_PKT_LEN = 16;
 export const SYS_CMD_SHUTDOWN = 0x01;
 export const SYS_CMD_ISP = 0x02;
 export const SYS_CMD_STATUS = 0x03;
+export const STATUS_FLAG_LOWBAT_WARN = 0x40;
 
 export const MODES = [
   { id: 0, key: "off", label: "关灯" },
@@ -16,7 +17,10 @@ export const MODES = [
   { id: 4, key: "strobe", label: "闪烁" },
 ];
 
+export const FIREFLY_GLOW = { r: 190, g: 255, b: 28 };
+
 export const PRESETS = [
+  { name: "萤光", r: FIREFLY_GLOW.r, g: FIREFLY_GLOW.g, b: FIREFLY_GLOW.b },
   { name: "暖白", r: 255, g: 180, b: 90 },
   { name: "正红", r: 255, g: 24, b: 36 },
   { name: "冰蓝", r: 64, g: 196, b: 255 },
@@ -30,6 +34,12 @@ export const BREATH_PERIOD_MAX = 100;
 export const BREATH_DEFAULTS = {
   breathPeriodDs: 28,
   breathStart: 10,
+  breathEnd: 255,
+};
+
+export const FIREFLY_GLOW_DEFAULTS = {
+  breathPeriodDs: 36,
+  breathStart: 4,
   breathEnd: 255,
 };
 
@@ -87,6 +97,28 @@ export function breathLevel(phase01, start, end) {
   return Math.max(0, Math.min(255, level));
 }
 
+export function isFireflyGlow(r, g, b) {
+  return r === FIREFLY_GLOW.r && g === FIREFLY_GLOW.g && b === FIREFLY_GLOW.b;
+}
+
+export function fireflyLevel(phase01, start, end) {
+  const t = ((phase01 % 1) + 1) % 1;
+  const rise = 0.18;
+  const hold = 0.24;
+  const fade = 0.36;
+  let mix = 0;
+  if (t < rise) {
+    const u = t / rise;
+    mix = 1 - (1 - u) * (1 - u);
+  } else if (t < rise + hold) {
+    mix = 1;
+  } else if (t < rise + hold + fade) {
+    const u = (t - rise - hold) / fade;
+    mix = 1 - u * u;
+  }
+  return Math.max(0, Math.min(255, start + (end - start) * mix));
+}
+
 export function gamma8(value) {
   const v = Math.max(0, Math.min(255, value));
   return (v * v) / 255;
@@ -113,12 +145,13 @@ export function decodeStatus(view) {
     uptimeSec: uptime >>> 0,
     idleLeftSec: bytes[12] | (bytes[13] << 8),
     flags: bytes[14],
+    lowBatteryWarn: Boolean(bytes[14] & STATUS_FLAG_LOWBAT_WARN),
   };
 }
 
-export function batteryLabel(code) {
+export function batteryLabel(code, lowBatteryWarn = false) {
   if (code === 2) return "极低";
-  if (code === 1) return "偏低";
+  if (code === 1 || lowBatteryWarn) return "需充电";
   return "正常";
 }
 

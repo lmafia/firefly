@@ -62,21 +62,21 @@
           <div class="nail-shine"></div>
         </div>
         <div class="preview-meta">
-          <p id="colorHex">#A000FF</p>
-          <p id="modeLabel">呼吸 · 亮度 78%</p>
+          <p id="colorHex">#BEFF1C</p>
+          <p id="modeLabel">萤火虫微光 · 亮度 78%</p>
         </div>
       </section>
 
       <section class="card">
         <div class="section-head">
           <h2>颜色</h2>
-          <input type="color" id="nativeColor" value="#a000ff" aria-label="系统取色器" />
+          <input type="color" id="nativeColor" value="#beff1c" aria-label="系统取色器" />
         </div>
         <canvas id="wheel" width="280" height="280" aria-label="色轮"></canvas>
         <div class="sliders">
-          <label>R <input id="sliderR" type="range" min="0" max="255" value="160" /><span id="valR">160</span></label>
-          <label>G <input id="sliderG" type="range" min="0" max="255" value="0" /><span id="valG">0</span></label>
-          <label>B <input id="sliderB" type="range" min="0" max="255" value="255" /><span id="valB">255</span></label>
+          <label>R <input id="sliderR" type="range" min="0" max="255" value="190" /><span id="valR">190</span></label>
+          <label>G <input id="sliderG" type="range" min="0" max="255" value="255" /><span id="valG">255</span></label>
+          <label>B <input id="sliderB" type="range" min="0" max="255" value="28" /><span id="valB">28</span></label>
         </div>
         <div class="presets" id="presets"></div>
       </section>
@@ -94,15 +94,15 @@
         <div class="breath-sliders">
           <label>
             <span>呼吸速率 / 周期</span>
-            <strong id="breathPeriodLabel">2.8 s</strong>
+            <strong id="breathPeriodLabel">3.6 s</strong>
           </label>
-          <input id="sliderBreathPeriod" type="range" min="5" max="100" value="28" />
+          <input id="sliderBreathPeriod" type="range" min="5" max="100" value="36" />
           <div class="range-ends"><span>快 0.5 s</span><span>慢 10.0 s</span></div>
           <label>
             <span>起始亮度（最低）</span>
-            <strong id="breathStartLabel">4%</strong>
+            <strong id="breathStartLabel">2%</strong>
           </label>
-          <input id="sliderBreathStart" type="range" min="0" max="100" value="4" />
+          <input id="sliderBreathStart" type="range" min="0" max="100" value="2" />
           <label>
             <span>结束亮度（最高）</span>
             <strong id="breathEndLabel">100%</strong>
@@ -122,24 +122,24 @@
           <span>展开</span>
         </button>
         <div class="drawer" id="firmwareDrawer" hidden>
-          <p>建议先烧独立紫呼吸固件验证硬件，再烧 BLE 固件。BLE 上电后会红绿蓝自检，然后进入紫色呼吸，并广播 <code>Firefly</code>。</p>
+          <p>建议先烧独立萤火虫微光固件验证硬件，再烧 BLE 固件。BLE 上电后会红绿蓝自检，然后进入萤火虫微光，并广播 <code>Firefly</code>。</p>
           <div class="downloads">
-            <a class="btn ghost" href="./firmware/purple_breath.hex" download>紫呼吸 .hex</a>
-            <a class="btn ghost" href="./firmware/purple_breath.bin" download>紫呼吸 .bin</a>
-            <a class="btn ghost" href="./firmware/firefly.hex" download>BLE .hex</a>
-            <a class="btn ghost" href="./firmware/firefly.bin" download>BLE .bin</a>
+            <a class="btn ghost" href="./firmware/ch592d-v1/firefly_glow.hex" download>萤光 .hex</a>
+            <a class="btn ghost" href="./firmware/ch592d-v1/firefly_glow.bin" download>萤光 .bin</a>
+            <a class="btn ghost" href="./firmware/ch592d-v1/firefly.hex" download>BLE .hex</a>
+            <a class="btn ghost" href="./firmware/ch592d-v1/firefly.bin" download>BLE .bin</a>
           </div>
           <ol>
             <li>板子已经封胶时，上电后按住 SW1 满 3 秒，白灯闪 3 次后进入 USB ISP。平时按住满 5 秒也可以。</li>
             <li>CH592D 的 PB14/PB15 默认是 SWD。烧录前必须执行 <code>wchisp config disable-debug</code>，否则红灯 PB14 和按键 PB15 不可用。</li>
-            <li>先烧紫呼吸固件确认灯珠，再烧 BLE 固件。</li>
+            <li>先烧萤火虫微光固件确认灯珠，再烧 BLE 固件。</li>
           </ol>
           <pre id="flashCmd">wchisp config disable-debug
-wchisp flash purple_breath.hex</pre>
-          <p class="note">确认紫色呼吸正常后，再单独烧录 BLE 固件：</p>
+wchisp flash firefly_glow.hex</pre>
+          <p class="note">确认萤火虫微光正常后，再单独烧录 BLE 固件：</p>
           <pre>wchisp flash firefly.hex</pre>
-          <p class="note">按键：短按切换灯效；约 1.5 秒软关灯，蓝牙仍保持广播；双击按键：彻底关机（停蓝牙、最低功耗，再按唤醒）；上电按住 SW1 满 3 秒，或运行中按住满 5 秒，白灯闪 3 次后进入 USB ISP。然后执行 <code>~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex</code>。</p>
-          <p class="note">灯灭且没有蓝牙连接连续 10 分钟，板子会自动深度关机。供电电压连续约 8 秒不高于 3.05 V 时，红灯慢闪 3 次后也会关机。</p>
+          <p class="note">按键：短按切换灯效；约 1.5 秒软关灯，蓝牙仍保持广播；双击按键：彻底关机（停蓝牙、最低功耗，再按唤醒）；上电按住 SW1 满 3 秒，或运行中按住满 5 秒，白灯闪 3 次后进入 USB ISP。然后执行 <code>~/.local/bin/wchisp flash ~/firefly/firmware/ch592d-v1/firefly.hex</code>。</p>
+          <p class="note">灯灭且没有蓝牙连接连续 10 分钟，板子会自动深度关机。供电电压低于 3.18 V 并持续约 6 秒后，红灯大约每 4 秒轻闪一次提醒充电。电压连续约 8 秒不高于 3.05 V 时，红灯慢闪 3 次后关机。</p>
           <button class="btn ghost" id="copyCmd" type="button">复制烧录命令</button>
           <p class="note">呼吸灯参数通过 8 字节 BLE 载荷同步：周期 0.5–10.0 秒，起始亮度和结束亮度 0–100%。旧的 5 字节写入仍可改颜色和模式，呼吸参数保持不变。</p>
           <p class="note">硬件：红 PB14、绿 PB13、蓝 PB12，共阳低电平点亮；按键 PB15。无 32.768 kHz 晶振，固件使用内部 32 kHz RC；无 DC-DC 电感，保持 LDO 模式。</p>

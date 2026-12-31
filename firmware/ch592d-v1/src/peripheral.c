@@ -19,13 +19,17 @@
 #define BATTERY_TICK_MS             2000
 #define BATTERY_LOW_MV              3050
 #define BATTERY_LOW_HITS            4
+#define BATTERY_WARN_MV             3180
+#define BATTERY_WARN_CLEAR_MV       3230
+#define BATTERY_WARN_HITS           3
+#define BATTERY_WARN_BLINK_PERIOD   200 /* 200 * 20 ms = 4 s */
+#define BATTERY_WARN_BLINK_TICKS    4   /* 80 ms brief red reminder */
 
 #define DEFAULT_ADVERTISING_INTERVAL         640 /* 640 * 0.625 ms = 400 ms */
 #define HOUSEKEEP_MS                200
 #define STATUS_NOTIFY_MS            5000
 #define IDLE_SHUTDOWN_SEC           600
 #define LOWBAT_BLINK_MS             350
-#define BATTERY_WARN_MV             3200
 #define DEFAULT_DISCOVERABLE_MODE            GAP_ADTYPE_FLAGS_GENERAL
 #define DEFAULT_DESIRED_MIN_CONN_INTERVAL    12
 #define DEFAULT_DESIRED_MAX_CONN_INTERVAL    40
@@ -68,18 +72,19 @@ static peripheralConnItem_t peripheralConnList;
 static uint16_t peripheralMTU = ATT_MTU_SIZE;
 
 static uint8_t g_mode = RGB_MODE_BREATH;
-static uint8_t g_r = 160;
-static uint8_t g_g = 0;
-static uint8_t g_b = 255;
-static uint8_t g_brightness = 200;
-static uint8_t g_breath_period_ds = RGB_BREATH_PERIOD_DEF;
-static uint8_t g_breath_start = RGB_BREATH_START_DEF;
-static uint8_t g_breath_end = RGB_BREATH_END_DEF;
+static uint8_t g_r = FIREFLY_GLOW_R;
+static uint8_t g_g = FIREFLY_GLOW_G;
+static uint8_t g_b = FIREFLY_GLOW_B;
+static uint8_t g_brightness = FIREFLY_GLOW_BRIGHT;
+static uint8_t g_breath_period_ds = FIREFLY_GLOW_PERIOD_DS;
+static uint8_t g_breath_start = FIREFLY_GLOW_START;
+static uint8_t g_breath_end = FIREFLY_GLOW_END;
 static uint16_t g_breath_phase = 0;
 static uint8_t g_power_on = TRUE;
 static uint8_t g_selftest = 1;
 static uint16_t g_anim = 0;
-static uint8_t g_preset = 5; /* breathing */
+static uint8_t g_preset = 5; /* firefly glow */
+static uint8_t g_glow_jitter = 3;
 
 static uint8_t g_btn_stable = 1;
 static uint8_t g_btn_raw_last = 1;
@@ -93,6 +98,8 @@ static uint8_t g_click_wait = 0;
 static uint8_t g_shutdown_busy = 0;
 static signed short g_adc_rough = 0;
 static uint8_t g_lowbat_hits = 0;
+static uint8_t g_warn_hits = 0;
+static uint8_t g_lowbat_warn = 0;
 static uint8_t g_reset_reason = 0;
 static uint32_t g_uptime_ms = 0;
 static uint16_t g_idle_sec = 0;
@@ -158,6 +165,111 @@ static uint16_t breathPeriodTicks(void)
     return (uint16_t)g_breath_period_ds * 5u;
 }
 
+static uint8_t fireflyGlowActive(void)
+{
+    return (g_mode == RGB_MODE_BREATH) &&
+           (g_r == FIREFLY_GLOW_R) &&
+           (g_g == FIREFLY_GLOW_G) &&
+           (g_b == FIREFLY_GLOW_B);
+}
+
+static uint8_t lerpLevel(uint8_t start, uint8_t end, uint16_t pos, uint16_t span)
+{
+    int16_t delta = (int16_t)end - (int16_t)start;
+    int16_t level;
+
+    if(span == 0u)
+    {
+        return start;
+    }
+    level = (int16_t)start + (int16_t)(((int32_t)delta * (int32_t)pos) / (int32_t)span);
+    if(level < 0)
+    {
+        level = 0;
+    }
+    if(level > 255)
+    {
+        level = 255;
+    }
+    return (uint8_t)level;
+}
+
+static uint8_t fireflyEnvelope(void)
+{
+    uint16_t period = breathPeriodTicks();
+    uint16_t phase = g_breath_phase;
+    uint16_t rise;
+    uint16_t hold;
+    uint16_t fade;
+    uint16_t rest;
+    uint16_t t;
+    uint16_t u;
+    uint16_t eased;
+    uint8_t level;
+
+    if(period < 8u)
+    {
+        period = 8u;
+    }
+    if(phase >= period)
+    {
+        phase = 0;
+    }
+
+    /* Asymmetric firefly pulse: quick warm rise, linger, slow fade, dim rest. */
+    rise = (uint16_t)((period * 18u) / 100u);
+    hold = (uint16_t)((period * 24u) / 100u);
+    fade = (uint16_t)((period * 36u) / 100u);
+    if(rise < 2u) rise = 2u;
+    if(hold < 2u) hold = 2u;
+    if(fade < 2u) fade = 2u;
+    if((uint16_t)(rise + hold + fade) >= period)
+    {
+        fade = (uint16_t)(period - rise - hold - 1u);
+    }
+    rest = (uint16_t)(period - rise - hold - fade);
+    if(rest > 2u)
+    {
+        uint16_t slip = (uint16_t)(g_glow_jitter % 3u);
+        if(hold > (uint16_t)(2u + slip))
+        {
+            hold = (uint16_t)(hold - slip);
+            rest = (uint16_t)(rest + slip);
+        }
+    }
+
+    t = phase;
+    if(t < rise)
+    {
+        /* Ease-out rise: lights up promptly, then settles into the glow. */
+        u = (uint16_t)((t * 255u) / rise);
+        eased = (uint16_t)(255u - (((255u - u) * (255u - u)) / 255u));
+        level = lerpLevel(g_breath_start, g_breath_end, eased, 255u);
+    }
+    else if(t < (uint16_t)(rise + hold))
+    {
+        uint8_t shimmer = ((t & 3u) == 0u) ? 0u : 5u;
+        level = (g_breath_end > shimmer) ? (uint8_t)(g_breath_end - shimmer) : g_breath_end;
+        if(level < g_breath_start)
+        {
+            level = g_breath_start;
+        }
+    }
+    else if(t < (uint16_t)(rise + hold + fade))
+    {
+        /* Ease-in fade: the glow hangs, then slowly goes dim. */
+        t = (uint16_t)(t - rise - hold);
+        u = (uint16_t)((t * 255u) / fade);
+        eased = (uint16_t)((u * u) / 255u);
+        level = lerpLevel(g_breath_end, g_breath_start, eased, 255u);
+    }
+    else
+    {
+        level = g_breath_start;
+    }
+    return gamma8(level);
+}
+
 static uint8_t breathEnvelope(void)
 {
     uint16_t period = breathPeriodTicks();
@@ -166,6 +278,11 @@ static uint8_t breathEnvelope(void)
     uint16_t pos;
     int16_t delta;
     int16_t level;
+
+    if(fireflyGlowActive())
+    {
+        return fireflyEnvelope();
+    }
 
     if(period < 2u)
     {
@@ -237,6 +354,15 @@ static uint8_t ledOutputOff(void)
     return (!g_selftest) && ((!g_power_on) || (g_mode == RGB_MODE_OFF) || (g_brightness == 0));
 }
 
+static uint8_t lowBatWarnBlinkActive(void)
+{
+    if(!g_lowbat_warn || g_selftest || g_shutdown_busy)
+    {
+        return 0;
+    }
+    return ((g_anim % BATTERY_WARN_BLINK_PERIOD) < BATTERY_WARN_BLINK_TICKS);
+}
+
 uint8_t Firefly_AllowSleep(void)
 {
     /* PWM needs TMR0. Sleep only after the LED output is fully off. */
@@ -253,6 +379,14 @@ static void applyLedFrame(void)
     uint8_t r = 0, g = 0, b = 0;
     uint8_t bri = g_brightness;
     uint8_t wave;
+
+    if(lowBatWarnBlinkActive())
+    {
+        /* Subtle charge-needed reminder: brief red pulse, then restore. */
+        Led_ResumePwm();
+        Led_SetDuty(72, 0, 0);
+        return;
+    }
 
     if(g_selftest || !g_power_on || (g_mode == RGB_MODE_OFF) || (bri == 0))
     {
@@ -348,7 +482,13 @@ static void cyclePreset(void)
             g_mode = RGB_MODE_RAINBOW; g_brightness = 200;
             break;
         case 5:
-            g_mode = RGB_MODE_BREATH; g_r = 160; g_g = 0; g_b = 255; g_brightness = 200;
+            g_mode = RGB_MODE_BREATH;
+            g_r = FIREFLY_GLOW_R; g_g = FIREFLY_GLOW_G; g_b = FIREFLY_GLOW_B;
+            g_brightness = FIREFLY_GLOW_BRIGHT;
+            g_breath_period_ds = FIREFLY_GLOW_PERIOD_DS;
+            g_breath_start = FIREFLY_GLOW_START;
+            g_breath_end = FIREFLY_GLOW_END;
+            g_breath_phase = 0;
             break;
         default:
             g_mode = RGB_MODE_OFF;
@@ -468,7 +608,7 @@ static uint8_t batteryStatusFromMv(int16_t mv)
     {
         return 2;
     }
-    if(mv <= BATTERY_WARN_MV)
+    if(g_lowbat_warn || (mv < BATTERY_WARN_MV))
     {
         return 1;
     }
@@ -508,6 +648,10 @@ static void fillStatusPacket(uint8_t *pkt)
     if(Firefly_AllowSleep())
     {
         flags |= 0x20;
+    }
+    if(g_lowbat_warn)
+    {
+        flags |= STATUS_FLAG_LOWBAT_WARN;
     }
 
     pkt[0] = STATUS_PROTO_VER;
@@ -572,6 +716,31 @@ static void pollLowBattery(void)
         g_vdd_mv = mv;
     }
     publishStatus(TRUE);
+
+    /* Early warning: VDD33 < 3.18 V for ~6 s, clear only after 3.23 V. */
+    if(!g_lowbat_warn)
+    {
+        if((mv >= 2000) && (mv < BATTERY_WARN_MV))
+        {
+            if(g_warn_hits < BATTERY_WARN_HITS)
+            {
+                g_warn_hits++;
+            }
+            if(g_warn_hits >= BATTERY_WARN_HITS)
+            {
+                g_lowbat_warn = 1;
+            }
+        }
+        else
+        {
+            g_warn_hits = 0;
+        }
+    }
+    else if(mv >= BATTERY_WARN_CLEAR_MV)
+    {
+        g_lowbat_warn = 0;
+        g_warn_hits = 0;
+    }
 
     if(mv < 2000 || mv > BATTERY_LOW_MV)
     {
@@ -865,6 +1034,7 @@ uint16_t Peripheral_ProcessEvent(uint8_t task_id, uint16_t events)
         if(g_breath_phase >= breathPeriodTicks())
         {
             g_breath_phase = 0;
+            g_glow_jitter = (uint8_t)((g_glow_jitter * 17u + 29u) & 7u);
         }
         applyLedFrame();
         return (events ^ SBP_LED_TICK_EVT);

@@ -1,10 +1,17 @@
 node_modules/
 dist/
 firmware/build/
+firmware/ch592d-v1/build/
 *.whl
 firmware/build/*.elf
 firmware/build/*.map
 firmware/build/*.o
 firmware/build/**/*.o
 firmware/build/**/*.d
+firmware/ch592d-v1/build/*.elf
+firmware/ch592d-v1/build/*.map
+firmware/ch592d-v1/build/*.o
+firmware/ch592d-v1/build/**/*.o
+firmware/ch592d-v1/build/**/*.d
+wand-sticks3/.pio/
 .DS_Store

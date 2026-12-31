@@ -7,7 +7,11 @@ import {
   SYS_CMD_SHUTDOWN,
   SYS_CMD_STATUS,
   batteryLabel,
+  FIREFLY_GLOW,
+  FIREFLY_GLOW_DEFAULTS,
   breathLevel,
+  fireflyLevel,
+  isFireflyGlow,
   clampBreathPeriod,
   clampByte,
   formatUptime,
@@ -20,13 +24,13 @@ import {
 
 const state = {
   mode: 2,
-  r: 160,
-  g: 0,
-  b: 255,
+  r: FIREFLY_GLOW.r,
+  g: FIREFLY_GLOW.g,
+  b: FIREFLY_GLOW.b,
   brightness: 200,
-  breathPeriodDs: BREATH_DEFAULTS.breathPeriodDs,
-  breathStart: BREATH_DEFAULTS.breathStart,
-  breathEnd: BREATH_DEFAULTS.breathEnd,
+  breathPeriodDs: FIREFLY_GLOW_DEFAULTS.breathPeriodDs,
+  breathStart: FIREFLY_GLOW_DEFAULTS.breathStart,
+  breathEnd: FIREFLY_GLOW_DEFAULTS.breathEnd,
 };
 
 const els = {
@@ -119,13 +123,14 @@ function resetTelemetry() {
 }
 
 function applyTelemetry(status) {
-  const label = batteryLabel(status.battery);
+  const warn = status.lowBatteryWarn || status.battery === 1;
+  const label = batteryLabel(status.battery, status.lowBatteryWarn);
   els.fwVersion.textContent = `v${status.version}`;
   els.vddText.textContent = `${status.vddMv} mV`;
   els.uptimeText.textContent = formatUptime(status.uptimeSec);
   els.resetText.textContent = resetReasonLabel(status.resetReason);
   els.batteryBadge.textContent = label;
-  els.batteryBadge.className = `badge ${status.battery === 2 ? "bad" : status.battery === 1 ? "warn" : "ok"}`;
+  els.batteryBadge.className = `badge ${status.battery === 2 ? "bad" : warn ? "warn" : "ok"}`;
   els.linkText.textContent = ble.connected ? "已连接" : "未连接";
   els.syncText.textContent = status.idleLeftSec
     ? `已同步 · 空闲关机还剩 ${formatUptime(status.idleLeftSec)}`
@@ -364,12 +369,12 @@ function bindUi() {
   });
 
   els.ispBtn.addEventListener("click", async () => {
-    const ok = window.confirm("确认进入 USB 烧录模式？板子会白闪 3 下。随后请运行：~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex");
+    const ok = window.confirm("确认进入 USB 烧录模式？板子会白闪 3 下。随后请运行：~/.local/bin/wchisp flash ~/firefly/firmware/ch592d-v1/firefly.hex");
     if (!ok) return;
     try {
       showToast("正在进入 USB 烧录模式");
       await ble.sendCommand(SYS_CMD_ISP);
-      showToast("正在进入 USB 烧录模式，请运行 ~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex");
+      showToast("正在进入 USB 烧录模式，请运行 ~/.local/bin/wchisp flash ~/firefly/firmware/ch592d-v1/firefly.hex");
     } catch (error) {
       showToast(error.message || "烧录指令发送失败");
     }
@@ -443,7 +448,9 @@ function bindUi() {
 function animatePreview(now) {
   if (state.mode === 2) {
     const periodMs = state.breathPeriodDs * 100;
-    const level = breathLevel(now / periodMs, state.breathStart, state.breathEnd);
+    const level = isFireflyGlow(state.r, state.g, state.b)
+      ? fireflyLevel(now / periodMs, state.breathStart, state.breathEnd)
+      : breathLevel(now / periodMs, state.breathStart, state.breathEnd);
     const envelope = gamma8(level) / 255;
     const bri = envelope * (state.brightness / 255);
     els.nail.style.setProperty("--bri", String(Math.max(0.04, bri)));

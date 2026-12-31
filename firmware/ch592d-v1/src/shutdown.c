@@ -21,7 +21,7 @@
  *   GPIOB_ITModeCfg(RiseEdge) sets the pin polarity HIGH. PB15 is high while
  *   SW1 is released, so a level wake is already true and the chip leaves
  *   shutdown immediately. LowPower_Shutdown() then software-resets, the app
- *   boots again, and BLE plus the purple breath run until the battery is empty.
+ *   boots again, and BLE plus the firefly glow run until the battery is empty.
  *   Rising-edge wake is required because PB15 is also BOOT: a falling-edge
  *   wake leaves the pin low, and the power-on-class reset samples BOOT and
  *   stays in USB ISP. Edge mode must be selected explicitly:
