@@ -1,4 +1,5 @@
 #include <M5Unified.h>
+#include <Preferences.h>
 #include <math.h>
 #include <string.h>
 
@@ -13,6 +14,18 @@ namespace {
 constexpr uint8_t kSpellCount = 7;
 constexpr uint32_t kBtnBHoldMs = 350;
 constexpr uint32_t kBtnBModeMs = 750;
+constexpr uint32_t kClickHoldMs = 220;
+constexpr uint32_t kDoubleClickMs = 320;
+constexpr uint32_t kIdleDimMs = 60000;
+constexpr uint32_t kIdleSleepMs = 180000;
+constexpr uint32_t kIdleOffMs = 900000;
+constexpr uint32_t kShimmerIntervalMs = 110;
+constexpr float kIdleGyroDps = 22.0f;
+constexpr uint8_t kScreenOn = 80;
+constexpr uint8_t kScreenDim = 18;
+constexpr uint8_t kTempoPeriod[3] = {40, 22, 8};
+constexpr const char *kTempoName[3] = {"慢", "中", "快"};
+constexpr const char *kVolName[3] = {"低音", "静音", "正常"};
 constexpr uint32_t kGestureCooldownMs = 700;
 constexpr uint32_t kPostCastLockMs = 1200;
 constexpr float kCastMinBrightnessPct = 12.0f;
@@ -71,6 +84,26 @@ float g_gyro_bias_x = 0;
 float g_gyro_bias_y = 0;
 float g_last_gx = 0;
 float g_last_gy = 0;
+float g_last_gz = 0;
+Preferences g_prefs;
+uint8_t g_vol = 0;
+bool g_shimmer = true;
+uint8_t g_tempo = 1;
+bool g_locked = false;
+uint32_t g_last_active_ms = 0;
+bool g_display_asleep = false;
+uint8_t g_screen_bri = kScreenOn;
+bool g_swallow_wake = false;
+uint32_t g_btn_a_down_ms = 0;
+bool g_btn_a_armed = false;
+bool g_btn_a_held_action = false;
+uint32_t g_btn_a_click_ms = 0;
+uint8_t g_btn_a_clicks = 0;
+uint32_t g_btn_b_click_ms = 0;
+uint8_t g_btn_b_clicks = 0;
+uint32_t g_last_shimmer_ms = 0;
+uint8_t g_last_shimmer_bri = 0;
+float g_motion = 0;
 
 float g_grav_x = 0;
 float g_grav_y = 0;
@@ -102,7 +135,7 @@ void fillControl(uint8_t packet[FIREFLY_PKT_LEN], uint8_t mode, uint8_t brightne
   packet[2] = spell.g;
   packet[3] = spell.b;
   packet[4] = pctToByte(brightness_pct);
-  packet[5] = spell.period_ds;
+  packet[5] = (spell.mode == FIREFLY_MODE_BREATH) ? kTempoPeriod[g_tempo] : spell.period_ds;
   packet[6] = 10;
   packet[7] = 255;
 }
@@ -119,7 +152,7 @@ void sendSpell(uint8_t spell, uint8_t brightness_pct) {
   packet[2] = item.g;
   packet[3] = item.b;
   packet[4] = pctToByte(brightness_pct);
-  packet[5] = item.period_ds;
+  packet[5] = (item.mode == FIREFLY_MODE_BREATH) ? kTempoPeriod[g_tempo] : item.period_ds;
   packet[6] = 10;
   packet[7] = 255;
   fireflyBleSendControl(packet);
@@ -233,6 +266,8 @@ void updateImu(float *roll_deg, bool *cast_flick, bool *down_flick) {
   M5.Imu.getGyro(&gx, &gy, &gz);
   g_last_gx = gx;
   g_last_gy = gy;
+  g_last_gz = gz;
+  g_motion = gyroMag(gx, gy, gz);
   if (!g_drawing && gyroMag(gx, gy, gz) < 18.0f) {
     g_gyro_bias_x = g_gyro_bias_x * 0.98f + gx * 0.02f;
     g_gyro_bias_y = g_gyro_bias_y * 0.98f + gy * 0.02f;
@@ -301,8 +336,9 @@ void drawUi() {
   if (wand_pct < 0) wand_pct = 0;
   if (wand_pct > 100) wand_pct = 100;
 
+  const char *vol_glyph = (g_vol == 1) ? "静" : (g_vol == 0 ? "低" : "");
   pixelHudDraw(g_canvas, link == FIREFLY_CONNECTED, link == FIREFLY_CONNECTING, low, line, wand_pct,
-               g_gesture_mode ? "符" : "灯");
+               g_gesture_mode ? "符" : "灯", vol_glyph);
 
   pixelFireDraw(g_canvas);
   if (g_drawing && gestureHasTrail()) {
@@ -332,6 +368,13 @@ void drawUi() {
     g_canvas.setTextDatum(middle_center);
     g_canvas.setTextColor(0x8410, TFT_BLACK);
     g_canvas.drawString("未识别", 67, 32);
+  }
+
+  if (g_locked) {
+    g_canvas.setFont(&fonts::efontCN_16);
+    g_canvas.setTextDatum(middle_center);
+    g_canvas.setTextColor(0xFFE0, TFT_BLACK);
+    g_canvas.drawString("锁定", 67, 120);
   }
 
   g_canvas.setFont(&fonts::efontCN_16);
@@ -365,11 +408,146 @@ void setup() {
   g_canvas.setColorDepth(16);
   g_canvas.createSprite(M5.Display.width(), M5.Display.height());
   wandAudioBegin();
+  g_prefs.begin("wand", false);
+  g_vol = g_prefs.getUChar("vol", 0);
+  g_shimmer = g_prefs.getBool("shim", true);
+  g_tempo = g_prefs.getUChar("tempo", 1);
+  if (g_vol > 2) g_vol = 0;
+  if (g_tempo > 2) g_tempo = 1;
+  wandAudioSetLevel(g_vol);
   fireflyBleBegin();
   pixelFireBegin();
   gestureBegin();
   pixelFireSetSpell(g_spell);
   g_last_imu_ms = millis();
+  g_last_active_ms = g_last_imu_ms;
+}
+
+void showToast(const char *text, uint32_t now) {
+  g_toast = text;
+  g_toast_until = now + 900;
+}
+
+void noteActivity(uint32_t now) {
+  g_last_active_ms = now;
+  if (g_display_asleep) {
+    M5.Display.wakeup();
+    g_display_asleep = false;
+  }
+  if (g_screen_bri != kScreenOn && !g_locked) {
+    g_screen_bri = kScreenOn;
+    M5.Display.setBrightness(g_screen_bri);
+  }
+}
+
+void applyIdle(uint32_t now) {
+  uint32_t idle = now - g_last_active_ms;
+  if (idle >= kIdleOffMs) {
+    M5.Power.powerOff();
+    return;
+  }
+  if (idle >= kIdleSleepMs) {
+    if (!g_display_asleep) {
+      M5.Display.sleep();
+      g_display_asleep = true;
+    }
+    return;
+  }
+  uint8_t want = (idle >= kIdleDimMs || g_locked) ? kScreenDim : kScreenOn;
+  if (!g_display_asleep && g_screen_bri != want) {
+    if (g_screen_bri > want) {
+      g_screen_bri = (uint8_t)(g_screen_bri - 2);
+      if (g_screen_bri < want) g_screen_bri = want;
+    } else {
+      g_screen_bri = want;
+    }
+    M5.Display.setBrightness(g_screen_bri);
+  }
+}
+
+void cycleVolume(uint32_t now) {
+  g_vol = (uint8_t)((g_vol + 1) % 3);
+  g_prefs.putUChar("vol", g_vol);
+  wandAudioSetLevel(g_vol);
+  showToast(kVolName[g_vol], now);
+  wandAudioSpell(g_spell);
+}
+
+void cycleTempo(uint32_t now) {
+  g_tempo = (uint8_t)((g_tempo + 1) % 3);
+  g_prefs.putUChar("tempo", g_tempo);
+  showToast(kTempoName[g_tempo], now);
+  wandAudioSpell(g_spell);
+  if (g_lit && kSpells[g_spell].mode == FIREFLY_MODE_BREATH) {
+    sendCurrentSpell(g_brightness_pct);
+  }
+}
+
+void toggleLock(uint32_t now) {
+  g_locked = !g_locked;
+  g_charging = false;
+  g_drawing = false;
+  g_adjusting = false;
+  gestureReset();
+  showToast(g_locked ? "锁定" : "解锁", now);
+  wandAudioSpell(g_spell);
+  if (g_locked) {
+    g_screen_bri = kScreenDim;
+    M5.Display.setBrightness(g_screen_bri);
+  } else {
+    g_screen_bri = kScreenOn;
+    M5.Display.setBrightness(g_screen_bri);
+  }
+}
+
+void finishGesture(uint32_t now) {
+  GestureId id = gestureRecognize();
+  g_drawing = false;
+  if (id == GESTURE_NONE) {
+    g_miss_until = now + 700;
+    wandAudioFizzle();
+  } else if (id == GESTURE_DOWN) {
+    extinguish();
+  } else {
+    uint8_t spell = 0;
+    if (id == GESTURE_CROSS) spell = 1;
+    else if (id == GESTURE_VEE) spell = 2;
+    else if (id == GESTURE_CARET) spell = 3;
+    else if (id == GESTURE_CIRCLE) spell = 5;
+    g_spell = spell;
+    pixelFireSetSpell(g_spell);
+    g_charge = 1.0f;
+    castSpell();
+  }
+  gestureReset();
+}
+
+void updateShimmer(uint32_t now) {
+  if (!g_shimmer || !g_lit || g_locked || g_extinguished || M5.BtnA.isPressed() ||
+      g_charging || g_drawing || g_spell == 6) {
+    return;
+  }
+  if (now - g_last_shimmer_ms < kShimmerIntervalMs) {
+    return;
+  }
+  float motion = g_motion;
+  uint8_t target = g_brightness_pct;
+  if (motion > 28.0f) {
+    float boost = (motion - 28.0f) * 0.18f;
+    if (boost > 22.0f) boost = 22.0f;
+    int next = (int)g_brightness_pct + (int)boost;
+    if (next > 100) next = 100;
+    target = (uint8_t)next;
+  }
+  if (abs((int)target - (int)g_last_shimmer_bri) < 3 && motion > 28.0f) {
+    return;
+  }
+  if (motion <= 28.0f && g_last_shimmer_bri == g_brightness_pct) {
+    return;
+  }
+  g_last_shimmer_ms = now;
+  g_last_shimmer_bri = target;
+  sendCurrentSpell(target);
 }
 
 void loop() {
@@ -389,6 +567,56 @@ void loop() {
   updateImu(&roll, &cast_flick, &down_flick);
 
   uint32_t now = millis();
+  bool button_edge = M5.BtnA.wasPressed() || M5.BtnB.wasPressed() ||
+                     M5.BtnA.wasReleased() || M5.BtnB.wasReleased();
+  if (button_edge || g_motion > kIdleGyroDps) {
+    bool waking = g_display_asleep;
+    noteActivity(now);
+    if (waking) {
+      g_swallow_wake = true;
+    }
+  }
+  applyIdle(now);
+
+  if (g_swallow_wake) {
+    if (!M5.BtnA.isPressed() && !M5.BtnB.isPressed()) {
+      g_swallow_wake = false;
+    }
+    g_last_imu_ms = now;
+    if (!g_display_asleep) {
+      pixelFireSetDrive(fireDrive(), flamePrimed(), g_charge, g_lit);
+      pixelFireTick();
+      drawUi();
+    }
+    delay(g_display_asleep ? 40 : 8);
+    return;
+  }
+
+  if (g_locked) {
+    if (M5.BtnA.wasPressed()) {
+      g_btn_a_down_ms = now;
+      g_btn_a_armed = true;
+    }
+    if (M5.BtnA.wasReleased() && g_btn_a_armed) {
+      if (g_btn_a_clicks == 1 && (now - g_btn_a_click_ms) <= kDoubleClickMs) {
+        toggleLock(now);
+        g_btn_a_clicks = 0;
+      } else {
+        g_btn_a_clicks = 1;
+        g_btn_a_click_ms = now;
+      }
+      g_btn_a_armed = false;
+    }
+    if (g_btn_a_clicks == 1 && (now - g_btn_a_click_ms) > kDoubleClickMs) {
+      g_btn_a_clicks = 0;
+    }
+    g_last_imu_ms = now;
+    if (!g_display_asleep) {
+      drawUi();
+    }
+    delay(g_display_asleep ? 40 : 8);
+    return;
+  }
 
   if (M5.BtnB.wasPressed()) {
     g_btn_b_down_ms = now;
@@ -401,8 +629,7 @@ void loop() {
     g_adjusting = false;
     g_drawing = false;
     gestureReset();
-    g_toast = g_gesture_mode ? "画符" : "切灯";
-    g_toast_until = now + 900;
+    showToast(g_gesture_mode ? "画符" : "切灯", now);
     wandAudioSpell(g_spell);
   }
   if (g_btn_b_armed && M5.BtnB.isPressed() && (now - g_btn_b_down_ms) >= kBtnBHoldMs &&
@@ -432,10 +659,26 @@ void loop() {
       g_adjusting = false;
     } else if (!g_mode_toggled && g_btn_b_armed && (now - g_btn_b_down_ms) < kBtnBHoldMs &&
                !M5.BtnA.isPressed()) {
-      cycleSpell();
+      if (g_btn_b_clicks == 1 && (now - g_btn_b_click_ms) <= kDoubleClickMs) {
+        cycleVolume(now);
+        g_btn_b_clicks = 0;
+      } else {
+        g_btn_b_clicks = 1;
+        g_btn_b_click_ms = now;
+      }
     }
     g_btn_b_armed = false;
     g_mode_toggled = false;
+  }
+  if (g_btn_b_clicks == 1 && (now - g_btn_b_click_ms) > kDoubleClickMs) {
+    if (g_gesture_mode) {
+      g_shimmer = !g_shimmer;
+      g_prefs.putBool("shim", g_shimmer);
+      showToast(g_shimmer ? "联动开" : "联动关", now);
+    } else {
+      cycleSpell();
+    }
+    g_btn_b_clicks = 0;
   }
 
   if (g_btn_a_holdoff && !M5.BtnA.isPressed()) {
@@ -443,9 +686,22 @@ void loop() {
     g_cast_this_press = false;
   }
 
+  if (M5.BtnA.wasPressed() && !g_adjusting && !g_btn_a_holdoff) {
+    g_btn_a_down_ms = now;
+    g_btn_a_armed = true;
+    g_btn_a_held_action = false;
+    wakeFlame();
+  }
+
+  bool a_hold = g_btn_a_armed && M5.BtnA.isPressed() &&
+                (((now - g_btn_a_down_ms) >= kClickHoldMs) || g_motion > 40.0f);
+  if (a_hold) {
+    g_btn_a_held_action = true;
+    g_btn_a_clicks = 0;
+  }
+
   if (g_gesture_mode) {
-    if (M5.BtnA.isPressed() && !g_adjusting && !g_btn_a_holdoff) {
-      wakeFlame();
+    if (a_hold && !g_btn_a_holdoff) {
       if (!g_drawing) {
         g_drawing = true;
         gestureReset();
@@ -457,52 +713,24 @@ void loop() {
       if (fabsf(pitch) < 4.0f) pitch = 0;
       gestureAddSample(yaw, -pitch, dt);
       if (cast_flick && gesturePointCount() >= 8) {
-        GestureId id = gestureRecognize();
-        g_drawing = false;
         g_btn_a_holdoff = true;
-        if (id == GESTURE_NONE) {
-          g_miss_until = now + 700;
-          wandAudioFizzle();
-        } else if (id == GESTURE_DOWN) {
-          extinguish();
-        } else {
-          uint8_t spell = 0;
-          if (id == GESTURE_CROSS) spell = 1;
-          else if (id == GESTURE_VEE) spell = 2;
-          else if (id == GESTURE_CARET) spell = 3;
-          else if (id == GESTURE_CIRCLE) spell = 5;
-          g_spell = spell;
-          pixelFireSetSpell(g_spell);
-          g_charge = 1.0f;
-          castSpell();
-        }
-        gestureReset();
+        finishGesture(now);
       }
     } else if (M5.BtnA.wasReleased()) {
       if (g_drawing) {
-        GestureId id = gestureRecognize();
-        g_drawing = false;
-        if (id == GESTURE_NONE) {
-          g_miss_until = now + 700;
-          wandAudioFizzle();
-        } else if (id == GESTURE_DOWN) {
-          extinguish();
+        finishGesture(now);
+      } else if (g_btn_a_armed && !g_btn_a_held_action) {
+        if (g_btn_a_clicks == 1 && (now - g_btn_a_click_ms) <= kDoubleClickMs) {
+          toggleLock(now);
+          g_btn_a_clicks = 0;
         } else {
-          uint8_t spell = 0;
-          if (id == GESTURE_CROSS) spell = 1;
-          else if (id == GESTURE_VEE) spell = 2;
-          else if (id == GESTURE_CARET) spell = 3;
-          else if (id == GESTURE_CIRCLE) spell = 5;
-          g_spell = spell;
-          pixelFireSetSpell(g_spell);
-          g_charge = 1.0f;
-          castSpell();
+          g_btn_a_clicks = 1;
+          g_btn_a_click_ms = now;
         }
-        gestureReset();
       }
+      g_btn_a_armed = false;
     }
-  } else if (M5.BtnA.isPressed() && !g_adjusting && !g_btn_a_holdoff) {
-    wakeFlame();
+  } else if (a_hold && !g_btn_a_holdoff) {
     if (!g_charging) {
       g_charging = true;
       g_dissipating = false;
@@ -520,7 +748,20 @@ void loop() {
       g_cast_this_press = false;
     } else if (g_charging) {
       beginDissipate();
+    } else if (g_btn_a_armed && !g_btn_a_held_action) {
+      if (g_btn_a_clicks == 1 && (now - g_btn_a_click_ms) <= kDoubleClickMs) {
+        toggleLock(now);
+        g_btn_a_clicks = 0;
+      } else {
+        g_btn_a_clicks = 1;
+        g_btn_a_click_ms = now;
+      }
     }
+    g_btn_a_armed = false;
+  }
+  if (g_btn_a_clicks == 1 && (now - g_btn_a_click_ms) > kDoubleClickMs) {
+    cycleTempo(now);
+    g_btn_a_clicks = 0;
   }
   g_last_imu_ms = now;
 
@@ -537,8 +778,11 @@ void loop() {
     extinguish();
   }
 
+  updateShimmer(now);
   pixelFireSetDrive(fireDrive(), flamePrimed(), g_charge, g_lit);
   pixelFireTick();
-  drawUi();
-  delay(8);
+  if (!g_display_asleep) {
+    drawUi();
+  }
+  delay(g_display_asleep ? 40 : 8);
 }

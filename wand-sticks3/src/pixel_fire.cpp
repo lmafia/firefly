@@ -562,7 +562,8 @@ int pixelFireBottom() {
 }
 
 void pixelHudDraw(M5Canvas &canvas, bool connected, bool connecting, bool voltage_low,
-                  const char *voltage_text, int battery_pct, const char *mode_glyph) {
+                  const char *voltage_text, int battery_pct, const char *mode_glyph,
+                  const char *vol_glyph) {
   static const uint8_t ble_on[] = {0x18, 0x24, 0x5A, 0x24, 0x5A, 0x24, 0x18, 0x00};
   static const uint8_t ble_off[] = {0x18, 0x24, 0x42, 0x24, 0x42, 0x24, 0x18, 0x00};
   static const uint8_t bolt[] = {0x10, 0x30, 0x60, 0xF8, 0x30, 0x60, 0x40, 0x00};
@@ -608,6 +609,11 @@ void pixelHudDraw(M5Canvas &canvas, bool connected, bool connecting, bool voltag
   canvas.drawString(pct, 131, 4);
   int pct_w = canvas.textWidth(pct);
   int batt_x = 131 - pct_w - 3 - 8;
+  if (vol_glyph != nullptr && vol_glyph[0] != 0) {
+    canvas.setTextDatum(middle_right);
+    canvas.setTextColor(0xC618, 0x0841);
+    canvas.drawString(vol_glyph, batt_x - 3, 10);
+  }
   drawBitmap(canvas, batt_x, 6, batt, 8, 8, battery_pct < 20 ? 0xF800 : 0xFFFF);
   int fill = (battery_pct * 4) / 100;
   for (int i = 0; i < fill; i++) {

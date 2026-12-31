@@ -37,8 +37,18 @@ void playNow(uint16_t freq, uint16_t ms) {
 }  // namespace
 
 void wandAudioBegin() {
-  M5.Speaker.setVolume(120);
+  M5.Speaker.setVolume(48);
   M5.Speaker.begin();
+}
+
+void wandAudioSetLevel(uint8_t level) {
+  if (level == 1) {
+    M5.Speaker.setVolume(0);
+  } else if (level == 2) {
+    M5.Speaker.setVolume(120);
+  } else {
+    M5.Speaker.setVolume(48);
+  }
 }
 
 void wandAudioUpdate() {
