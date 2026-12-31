@@ -37,6 +37,8 @@ const els = {
   statusSheet: document.getElementById("statusSheet"),
   disconnectBtn: document.getElementById("disconnectBtn"),
   firefly: document.getElementById("firefly"),
+  fireflyBody: document.getElementById("fireflyBody"),
+  fireflyCanvas: document.getElementById("fireflyCanvas"),
   bgGlow: document.getElementById("bgGlow"),
   sparkles: document.getElementById("sparkles"),
   floorGlow: document.getElementById("floorGlow"),
@@ -145,10 +147,10 @@ function render() {
   els.sliderHue.value = String(Math.round(hsv.h));
   setGlowColor(state.r, state.g, state.b);
   els.firefly.dataset.mode = String(state.mode);
+  mascotView.mode = state.mode;
   if (state.mode !== 2 && state.mode !== 3 && state.mode !== 4) {
     const rest = state.mode === 0 ? 0.04 : Math.max(0.16, state.brightness / 255);
-    els.firefly.style.setProperty("--bri", String(rest));
-    els.floorGlow.style.setProperty("--bri", String(rest));
+    setBri(rest);
   }
   document.documentElement.style.setProperty("--glow-a", state.mode === 0 ? "0.06" : "0.26");
   document.querySelectorAll(".scene").forEach((btn) => {
@@ -374,6 +376,7 @@ function setGlowColor(r, g, b) {
   const hex = rgbToHex(r, g, b);
   const rgb = `${r}, ${g}, ${b}`;
   els.firefly.style.setProperty("--orb", rgb);
+  mascotView.rgb = { r, g, b };
   document.documentElement.style.setProperty("--glow", hex);
   document.documentElement.style.setProperty("--glow-rgb", rgb);
   const pale = isFireflyGlow(r, g, b)
@@ -382,11 +385,14 @@ function setGlowColor(r, g, b) {
   document.documentElement.style.setProperty("--track-rgb", pale.join(", "));
   const floor = isFireflyGlow(r, g, b) ? [255, 226, 96] : [r, g, b];
   document.documentElement.style.setProperty("--floor-rgb", floor.join(", "));
-  els.firefly.style.setProperty("--recolor", isFireflyGlow(r, g, b) ? "0.12" : "1");
+  const nativeGlow = isFireflyGlow(r, g, b) || state.mode === 0;
+  els.firefly.style.setProperty("--recolor", nativeGlow ? "0" : "1");
+  mascotView.recolor = nativeGlow ? 0 : 1;
   els.bgGlow.style.setProperty("--glow-rgb", rgb);
 }
 
 function setBri(value) {
+  mascotView.bri = value;
   els.firefly.style.setProperty("--bri", String(value));
   els.floorGlow.style.setProperty("--bri", String(value));
 }
@@ -420,8 +426,140 @@ function animatePreview(now) {
   requestAnimationFrame(animatePreview);
 }
 
-const glowMaskUrl = new URL("./mascot/firefly-glow.webp", window.location.href).href;
+const mascotBase = new URL("./mascot/", window.location.href);
+const glowMaskUrl = new URL(reduceMotion ? "firefly-glow-still.webp" : "firefly-glow.webp", mascotBase).href;
 els.firefly.style.setProperty("--glow-mask", `url("${glowMaskUrl}")`);
+if (reduceMotion && els.fireflyBody) {
+  els.fireflyBody.src = new URL("firefly-body.webp", mascotBase).href;
+}
+
+const mascotView = {
+  body: [],
+  glow: [],
+  ready: false,
+  startedAt: 0,
+  rgb: { r: state.r, g: state.g, b: state.b },
+  bri: 0.7,
+  recolor: 0,
+  mode: state.mode,
+};
+
+function mascotFrameIndex(now) {
+  if (reduceMotion || mascotView.body.length <= 1) return 0;
+  return Math.floor((now - mascotView.startedAt) / 140) % mascotView.body.length;
+}
+
+function drawMascot(now) {
+  if (!mascotView.ready || !els.fireflyCanvas) return;
+  const canvas = els.fireflyCanvas;
+  const css = canvas.clientWidth || 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const pixel = Math.max(1, Math.round(css * dpr));
+  if (canvas.width !== pixel || canvas.height !== pixel) {
+    canvas.width = pixel;
+    canvas.height = pixel;
+  }
+  const ctx = canvas.getContext("2d");
+  const index = mascotFrameIndex(now);
+  const body = mascotView.body[index];
+  const glow = mascotView.glow[Math.min(index, mascotView.glow.length - 1)];
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, pixel, pixel);
+  ctx.drawImage(body, 0, 0, pixel, pixel);
+
+  const tint = document.createElement("canvas");
+  tint.width = pixel;
+  tint.height = pixel;
+  const tintCtx = tint.getContext("2d");
+  tintCtx.drawImage(glow, 0, 0, pixel, pixel);
+  tintCtx.globalCompositeOperation = "source-in";
+  tintCtx.fillStyle = `rgb(${mascotView.rgb.r}, ${mascotView.rgb.g}, ${mascotView.rgb.b})`;
+  tintCtx.fillRect(0, 0, pixel, pixel);
+
+  const bri = mascotView.bri;
+  const recolor = mascotView.mode === 0 ? 0 : mascotView.recolor;
+  ctx.save();
+  if (recolor > 0.01) {
+    ctx.globalCompositeOperation = "color";
+    ctx.globalAlpha = Math.min(1, 0.55 + bri * 0.45) * recolor;
+    ctx.drawImage(tint, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = Math.min(0.62, 0.28 + bri * 0.34) * recolor;
+    ctx.drawImage(tint, 0, 0);
+    ctx.globalCompositeOperation = "screen";
+    ctx.filter = `blur(${Math.max(4, pixel * 0.024)}px)`;
+    ctx.globalAlpha = Math.max(0.08, bri * 0.42) * recolor;
+    ctx.drawImage(tint, 0, 0);
+    ctx.filter = "none";
+  }
+
+  const dim = mascotView.mode === 0 ? 0.97 : Math.max(0, (0.62 - bri) * 0.7);
+  if (dim > 0.02) {
+    tintCtx.globalCompositeOperation = "source-in";
+    tintCtx.fillStyle = "#03060b";
+    tintCtx.fillRect(0, 0, pixel, pixel);
+    ctx.filter = "none";
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = Math.min(0.98, dim);
+    ctx.drawImage(tint, 0, 0);
+    if (mascotView.mode === 0) {
+      ctx.filter = `blur(${Math.max(3, pixel * 0.018)}px)`;
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(tint, 0, 0);
+      ctx.filter = "none";
+    }
+  }
+  ctx.restore();
+}
+
+async function decodeMascotFrames(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`mascot ${response.status}`);
+  const data = await response.arrayBuffer();
+  if (typeof ImageDecoder !== "function") {
+    const bitmap = await createImageBitmap(new Blob([data], { type: "image/webp" }));
+    return [bitmap];
+  }
+  const decoder = new ImageDecoder({ data, type: "image/webp" });
+  await decoder.tracks.ready;
+  const count = reduceMotion ? 1 : decoder.tracks.selectedTrack.frameCount;
+  const frames = [];
+  for (let index = 0; index < count; index += 1) {
+    const { image } = await decoder.decode({ frameIndex: index });
+    frames.push(await createImageBitmap(image));
+    image.close();
+  }
+  decoder.close();
+  return frames;
+}
+
+async function startMascotCanvas() {
+  if (!els.fireflyCanvas) return;
+  const bodyUrl = new URL(reduceMotion ? "firefly-body.webp" : "firefly-animated.webp", mascotBase).href;
+  const glowUrl = new URL(reduceMotion ? "firefly-glow-still.webp" : "firefly-glow.webp", mascotBase).href;
+  try {
+    const [body, glow] = await Promise.all([decodeMascotFrames(bodyUrl), decodeMascotFrames(glowUrl)]);
+    mascotView.body = body;
+    mascotView.glow = glow;
+    mascotView.ready = body.length > 0 && glow.length > 0;
+    mascotView.startedAt = performance.now();
+    if (mascotView.ready) {
+      els.firefly.classList.add("canvas-ready");
+      drawMascot(mascotView.startedAt);
+    }
+  } catch (error) {
+    mascotView.ready = false;
+  }
+}
+
+function tickMascot(now) {
+  drawMascot(now);
+  if (!reduceMotion) requestAnimationFrame(tickMascot);
+}
+
+startMascotCanvas().then(() => {
+  if (mascotView.ready) requestAnimationFrame(tickMascot);
+});
 
 buildScenes();
 buildTempos();
