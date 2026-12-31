@@ -30,7 +30,7 @@ struct Spell {
 };
 
 const Spell kSpells[kSpellCount] = {
-    {"紫焰", FIREFLY_MODE_BREATH, 160, 0, 255, 28, 0xA01F},
+    {"萤光", FIREFLY_MODE_BREATH, 190, 255, 28, 36, 0xBFE3},
     {"暖金", FIREFLY_MODE_BREATH, 255, 180, 90, 32, 0xFDAA},
     {"冰蓝", FIREFLY_MODE_BREATH, 64, 196, 255, 26, 0x461F},
     {"烈红", FIREFLY_MODE_BREATH, 255, 24, 36, 22, 0xF8C4},

@@ -1,11 +1,11 @@
 # 萤火虫 / Firefly
 
-Kyle 的 11×11 mm CH592D BLE RGB 灯板项目，当前固件版本 **v1.2.1**。板子已经封胶，这一版保持单镜像 Flash，不做自定义 OTA。
+Kyle 的 11×11 mm CH592D BLE RGB 灯板项目，当前固件版本 **v1.2.2**。板子已经封胶，这一版保持单镜像 Flash，不做自定义 OTA。
 
 包含：
 
-1. **独立紫呼吸固件**：`firmware/ch592d-v1/build/purple_breath.hex` 与 `.bin`，无 BLE，用来先验证硬件
-2. **CH592D BLE 固件**：`firmware/ch592d-v1/firefly.hex` 与 `firmware/ch592d-v1/firefly.bin`，上电默认紫色呼吸并广播 `Firefly`
+1. **独立萤火虫微光固件**：`firmware/ch592d-v1/build/firefly_glow.hex` 与 `.bin`，无 BLE，用来先验证硬件
+2. **CH592D BLE 固件**：`firmware/ch592d-v1/firefly.hex` 与 `firmware/ch592d-v1/firefly.bin`，上电默认萤火虫微光并广播 `Firefly`
 3. **中文 Web Bluetooth 控制器**：本仓库根目录的 Vite 网页，构建结果在 `docs/`
 4. **M5Stack StickS3 魔法棒**：`wand-sticks3/`，作为 BLE Central 遥控 Firefly
 
@@ -45,7 +45,7 @@ npm run firmware
 
 ## StickS3 魔法棒
 
-`wand-sticks3/` 是给 M5Stack StickS3 用的萤火虫遥控器。短按 `BtnB` 切换紫焰 / 暖金 / 冰蓝 / 烈红 / 翠绿 / 彩虹 / 深睡；按住 `BtnA` 蓄力后甩腕施法。顶部状态栏会读取 Firefly 的 16 字节状态包，并在早期低电量预警时把电压标红。编译说明见 [wand-sticks3/README.md](wand-sticks3/README.md)。
+`wand-sticks3/` 是给 M5Stack StickS3 用的萤火虫遥控器。短按 `BtnB` 切换萤光 / 暖金 / 冰蓝 / 烈红 / 翠绿 / 彩虹 / 深睡；按住 `BtnA` 蓄力后甩腕施法。顶部状态栏会读取 Firefly 的 16 字节状态包，并在早期低电量预警时把电压标红。编译说明见 [wand-sticks3/README.md](wand-sticks3/README.md)。
 
 ## 协议
 

@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-// Firefly v1.2.1 GATT, copied from firmware/ch592d-v1/src/board.h and src/protocol.js.
+// Firefly v1.2.2 GATT, copied from firmware/ch592d-v1/src/board.h and src/protocol.js.
 // Control payload: [mode, r, g, b, brightness, breath_period_ds, breath_start, breath_end]
 // mode: 0 OFF, 1 SOLID, 2 BREATH, 3 RAINBOW, 4 STROBE
 

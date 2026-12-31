@@ -7,7 +7,11 @@ import {
   SYS_CMD_SHUTDOWN,
   SYS_CMD_STATUS,
   batteryLabel,
+  FIREFLY_GLOW,
+  FIREFLY_GLOW_DEFAULTS,
   breathLevel,
+  fireflyLevel,
+  isFireflyGlow,
   clampBreathPeriod,
   clampByte,
   formatUptime,
@@ -20,13 +24,13 @@ import {
 
 const state = {
   mode: 2,
-  r: 160,
-  g: 0,
-  b: 255,
+  r: FIREFLY_GLOW.r,
+  g: FIREFLY_GLOW.g,
+  b: FIREFLY_GLOW.b,
   brightness: 200,
-  breathPeriodDs: BREATH_DEFAULTS.breathPeriodDs,
-  breathStart: BREATH_DEFAULTS.breathStart,
-  breathEnd: BREATH_DEFAULTS.breathEnd,
+  breathPeriodDs: FIREFLY_GLOW_DEFAULTS.breathPeriodDs,
+  breathStart: FIREFLY_GLOW_DEFAULTS.breathStart,
+  breathEnd: FIREFLY_GLOW_DEFAULTS.breathEnd,
 };
 
 const els = {
@@ -444,7 +448,9 @@ function bindUi() {
 function animatePreview(now) {
   if (state.mode === 2) {
     const periodMs = state.breathPeriodDs * 100;
-    const level = breathLevel(now / periodMs, state.breathStart, state.breathEnd);
+    const level = isFireflyGlow(state.r, state.g, state.b)
+      ? fireflyLevel(now / periodMs, state.breathStart, state.breathEnd)
+      : breathLevel(now / periodMs, state.breathStart, state.breathEnd);
     const envelope = gamma8(level) / 255;
     const bri = envelope * (state.brightness / 255);
     els.nail.style.setProperty("--bri", String(Math.max(0.04, bri)));

@@ -72,18 +72,19 @@ static peripheralConnItem_t peripheralConnList;
 static uint16_t peripheralMTU = ATT_MTU_SIZE;
 
 static uint8_t g_mode = RGB_MODE_BREATH;
-static uint8_t g_r = 160;
-static uint8_t g_g = 0;
-static uint8_t g_b = 255;
-static uint8_t g_brightness = 200;
-static uint8_t g_breath_period_ds = RGB_BREATH_PERIOD_DEF;
-static uint8_t g_breath_start = RGB_BREATH_START_DEF;
-static uint8_t g_breath_end = RGB_BREATH_END_DEF;
+static uint8_t g_r = FIREFLY_GLOW_R;
+static uint8_t g_g = FIREFLY_GLOW_G;
+static uint8_t g_b = FIREFLY_GLOW_B;
+static uint8_t g_brightness = FIREFLY_GLOW_BRIGHT;
+static uint8_t g_breath_period_ds = FIREFLY_GLOW_PERIOD_DS;
+static uint8_t g_breath_start = FIREFLY_GLOW_START;
+static uint8_t g_breath_end = FIREFLY_GLOW_END;
 static uint16_t g_breath_phase = 0;
 static uint8_t g_power_on = TRUE;
 static uint8_t g_selftest = 1;
 static uint16_t g_anim = 0;
-static uint8_t g_preset = 5; /* breathing */
+static uint8_t g_preset = 5; /* firefly glow */
+static uint8_t g_glow_jitter = 3;
 
 static uint8_t g_btn_stable = 1;
 static uint8_t g_btn_raw_last = 1;
@@ -164,6 +165,111 @@ static uint16_t breathPeriodTicks(void)
     return (uint16_t)g_breath_period_ds * 5u;
 }
 
+static uint8_t fireflyGlowActive(void)
+{
+    return (g_mode == RGB_MODE_BREATH) &&
+           (g_r == FIREFLY_GLOW_R) &&
+           (g_g == FIREFLY_GLOW_G) &&
+           (g_b == FIREFLY_GLOW_B);
+}
+
+static uint8_t lerpLevel(uint8_t start, uint8_t end, uint16_t pos, uint16_t span)
+{
+    int16_t delta = (int16_t)end - (int16_t)start;
+    int16_t level;
+
+    if(span == 0u)
+    {
+        return start;
+    }
+    level = (int16_t)start + (int16_t)(((int32_t)delta * (int32_t)pos) / (int32_t)span);
+    if(level < 0)
+    {
+        level = 0;
+    }
+    if(level > 255)
+    {
+        level = 255;
+    }
+    return (uint8_t)level;
+}
+
+static uint8_t fireflyEnvelope(void)
+{
+    uint16_t period = breathPeriodTicks();
+    uint16_t phase = g_breath_phase;
+    uint16_t rise;
+    uint16_t hold;
+    uint16_t fade;
+    uint16_t rest;
+    uint16_t t;
+    uint16_t u;
+    uint16_t eased;
+    uint8_t level;
+
+    if(period < 8u)
+    {
+        period = 8u;
+    }
+    if(phase >= period)
+    {
+        phase = 0;
+    }
+
+    /* Asymmetric firefly pulse: quick warm rise, linger, slow fade, dim rest. */
+    rise = (uint16_t)((period * 18u) / 100u);
+    hold = (uint16_t)((period * 24u) / 100u);
+    fade = (uint16_t)((period * 36u) / 100u);
+    if(rise < 2u) rise = 2u;
+    if(hold < 2u) hold = 2u;
+    if(fade < 2u) fade = 2u;
+    if((uint16_t)(rise + hold + fade) >= period)
+    {
+        fade = (uint16_t)(period - rise - hold - 1u);
+    }
+    rest = (uint16_t)(period - rise - hold - fade);
+    if(rest > 2u)
+    {
+        uint16_t slip = (uint16_t)(g_glow_jitter % 3u);
+        if(hold > (uint16_t)(2u + slip))
+        {
+            hold = (uint16_t)(hold - slip);
+            rest = (uint16_t)(rest + slip);
+        }
+    }
+
+    t = phase;
+    if(t < rise)
+    {
+        /* Ease-out rise: lights up promptly, then settles into the glow. */
+        u = (uint16_t)((t * 255u) / rise);
+        eased = (uint16_t)(255u - (((255u - u) * (255u - u)) / 255u));
+        level = lerpLevel(g_breath_start, g_breath_end, eased, 255u);
+    }
+    else if(t < (uint16_t)(rise + hold))
+    {
+        uint8_t shimmer = ((t & 3u) == 0u) ? 0u : 5u;
+        level = (g_breath_end > shimmer) ? (uint8_t)(g_breath_end - shimmer) : g_breath_end;
+        if(level < g_breath_start)
+        {
+            level = g_breath_start;
+        }
+    }
+    else if(t < (uint16_t)(rise + hold + fade))
+    {
+        /* Ease-in fade: the glow hangs, then slowly goes dim. */
+        t = (uint16_t)(t - rise - hold);
+        u = (uint16_t)((t * 255u) / fade);
+        eased = (uint16_t)((u * u) / 255u);
+        level = lerpLevel(g_breath_end, g_breath_start, eased, 255u);
+    }
+    else
+    {
+        level = g_breath_start;
+    }
+    return gamma8(level);
+}
+
 static uint8_t breathEnvelope(void)
 {
     uint16_t period = breathPeriodTicks();
@@ -172,6 +278,11 @@ static uint8_t breathEnvelope(void)
     uint16_t pos;
     int16_t delta;
     int16_t level;
+
+    if(fireflyGlowActive())
+    {
+        return fireflyEnvelope();
+    }
 
     if(period < 2u)
     {
@@ -371,7 +482,13 @@ static void cyclePreset(void)
             g_mode = RGB_MODE_RAINBOW; g_brightness = 200;
             break;
         case 5:
-            g_mode = RGB_MODE_BREATH; g_r = 160; g_g = 0; g_b = 255; g_brightness = 200;
+            g_mode = RGB_MODE_BREATH;
+            g_r = FIREFLY_GLOW_R; g_g = FIREFLY_GLOW_G; g_b = FIREFLY_GLOW_B;
+            g_brightness = FIREFLY_GLOW_BRIGHT;
+            g_breath_period_ds = FIREFLY_GLOW_PERIOD_DS;
+            g_breath_start = FIREFLY_GLOW_START;
+            g_breath_end = FIREFLY_GLOW_END;
+            g_breath_phase = 0;
             break;
         default:
             g_mode = RGB_MODE_OFF;
@@ -917,6 +1034,7 @@ uint16_t Peripheral_ProcessEvent(uint8_t task_id, uint16_t events)
         if(g_breath_phase >= breathPeriodTicks())
         {
             g_breath_phase = 0;
+            g_glow_jitter = (uint8_t)((g_glow_jitter * 17u + 29u) & 7u);
         }
         applyLedFrame();
         return (events ^ SBP_LED_TICK_EVT);

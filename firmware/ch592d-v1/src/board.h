@@ -23,6 +23,13 @@
 #define RGB_BREATH_PERIOD_DEF  28
 #define RGB_BREATH_START_DEF   10
 #define RGB_BREATH_END_DEF     255
+#define FIREFLY_GLOW_R         190
+#define FIREFLY_GLOW_G         255
+#define FIREFLY_GLOW_B         28
+#define FIREFLY_GLOW_PERIOD_DS 36
+#define FIREFLY_GLOW_START     4
+#define FIREFLY_GLOW_END       255
+#define FIREFLY_GLOW_BRIGHT    200
 #define RGB_MODE_OFF       0
 #define RGB_MODE_SOLID     1
 #define RGB_MODE_BREATH    2
@@ -34,7 +41,7 @@
 
 #define FW_VERSION_MAJOR   1
 #define FW_VERSION_MINOR   2
-#define FW_VERSION_PATCH   1
+#define FW_VERSION_PATCH   2
 #define STATUS_PKT_LEN     16
 #define STATUS_PROTO_VER   1
 #define STATUS_FLAG_LOWBAT_WARN  0x40

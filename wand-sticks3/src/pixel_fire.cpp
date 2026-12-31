@@ -82,9 +82,9 @@ void lerpPalette(uint16_t *pal, const uint8_t stops[][4], int stop_count) {
 }
 
 void buildPalettes() {
-  static const uint8_t purple[][4] = {
-      {0, 0, 0, 0}, {6, 8, 0, 28}, {12, 28, 0, 72}, {18, 72, 0, 150},
-      {24, 140, 40, 220}, {28, 210, 140, 255}, {31, 255, 236, 255},
+  static const uint8_t glow[][4] = {
+      {0, 0, 0, 0}, {6, 18, 24, 0}, {12, 52, 78, 4}, {18, 108, 150, 8},
+      {24, 168, 214, 16}, {28, 214, 246, 30}, {31, 236, 255, 96},
   };
   static const uint8_t gold[][4] = {
       {0, 0, 0, 0}, {6, 28, 10, 0}, {12, 92, 36, 0}, {18, 168, 78, 8},
@@ -106,7 +106,7 @@ void buildPalettes() {
       {0, 0, 0, 0}, {8, 8, 6, 12}, {16, 22, 14, 32}, {24, 48, 28, 68},
       {31, 86, 52, 110},
   };
-  lerpPalette(g_palette[0], purple, 7);
+  lerpPalette(g_palette[0], glow, 7);
   lerpPalette(g_palette[1], gold, 7);
   lerpPalette(g_palette[2], ice, 7);
   lerpPalette(g_palette[3], crimson, 7);

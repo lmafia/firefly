@@ -77,32 +77,35 @@ LDFLAGS := $(ARCH) -T $(SDK)/Ld/Link.ld -nostartfiles \
 
 LIBS := -L$(SDK)/StdPeriphDriver -lISP592 -L$(SDK)/BLE/LIB -lCH59xBLE
 
-PURPLE_TARGET := purple_breath
-PURPLE_C_SRCS := \
-  purple/main.c \
+GLOW_TARGET := firefly_glow
+GLOW_C_SRCS := \
+  glow/main.c \
   $(SDK)/StdPeriphDriver/CH59x_clk.c \
   $(SDK)/StdPeriphDriver/CH59x_gpio.c \
   $(SDK)/StdPeriphDriver/CH59x_pwr.c \
   $(SDK)/StdPeriphDriver/CH59x_sys.c \
   $(SDK)/StdPeriphDriver/CH59x_timer0.c \
   $(SDK)/RVMSIS/core_riscv.c
-PURPLE_S_SRCS := $(SDK)/Startup/startup_CH592.S
-PURPLE_OBJS := $(patsubst %.c,$(BUILD_DIR)/purple/%.o,$(PURPLE_C_SRCS)) \
-               $(patsubst %.S,$(BUILD_DIR)/purple/%.o,$(PURPLE_S_SRCS))
-PURPLE_CFLAGS := $(ARCH) -msmall-data-limit=8 -mno-save-restore -Os \
+GLOW_S_SRCS := $(SDK)/Startup/startup_CH592.S
+GLOW_OBJS := $(patsubst %.c,$(BUILD_DIR)/glow/%.o,$(GLOW_C_SRCS)) \
+             $(patsubst %.S,$(BUILD_DIR)/glow/%.o,$(GLOW_S_SRCS))
+GLOW_CFLAGS := $(ARCH) -msmall-data-limit=8 -mno-save-restore -Os \
           -fmessage-length=0 -fsigned-char -ffunction-sections -fdata-sections \
           -std=gnu99 -Wall -Wno-unused \
           -I$(SDK)/StdPeriphDriver/inc -I$(SDK)/RVMSIS \
           -DCLK_OSC32K=1 -DDCDC_ENABLE=FALSE -DINT_SOFT $(SPECS) -g
-PURPLE_LDFLAGS := $(ARCH) -T $(SDK)/Ld/Link.ld -nostartfiles \
+GLOW_LDFLAGS := $(ARCH) -T $(SDK)/Ld/Link.ld -nostartfiles \
            -Xlinker --gc-sections -Xlinker --print-memory-usage \
-           -Wl,-Map,$(BUILD_DIR)/$(PURPLE_TARGET).map \
+           -Wl,-Map,$(BUILD_DIR)/$(GLOW_TARGET).map \
            $(SPECS)
-PURPLE_LIBS := -L$(SDK)/StdPeriphDriver -lISP592
+GLOW_LIBS := -L$(SDK)/StdPeriphDriver -lISP592
 
-.PHONY: all ble purple clean flash-help size
+.PHONY: all ble glow purple clean flash-help size
 
-all: ble purple
+all: ble glow
+
+# Historical alias: the standalone bring-up image is now firefly_glow.
+purple: glow
 
 ble: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin size
 	@mkdir -p ../../public/firmware/ch592d-v1 ../../public/firmware
@@ -111,13 +114,15 @@ ble: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET
 	@cp -f $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin ./
 	@echo "Built $(BUILD_DIR)/$(TARGET).hex and $(BUILD_DIR)/$(TARGET).bin"
 
-purple: $(BUILD_DIR)/$(PURPLE_TARGET).elf $(BUILD_DIR)/$(PURPLE_TARGET).hex $(BUILD_DIR)/$(PURPLE_TARGET).bin
+glow: $(BUILD_DIR)/$(GLOW_TARGET).elf $(BUILD_DIR)/$(GLOW_TARGET).hex $(BUILD_DIR)/$(GLOW_TARGET).bin
 	@mkdir -p ../../public/firmware/ch592d-v1 ../../public/firmware
-	@cp -f $(BUILD_DIR)/$(PURPLE_TARGET).hex $(BUILD_DIR)/$(PURPLE_TARGET).bin ../../public/firmware/ch592d-v1/
-	@cp -f $(BUILD_DIR)/$(PURPLE_TARGET).hex $(BUILD_DIR)/$(PURPLE_TARGET).bin ../../public/firmware/
-	@$(SIZE) --format=berkeley $(BUILD_DIR)/$(PURPLE_TARGET).elf
-	@$(OBJDUMP) -f $(BUILD_DIR)/$(PURPLE_TARGET).elf | head -8
-	@echo "Built $(BUILD_DIR)/$(PURPLE_TARGET).hex and $(BUILD_DIR)/$(PURPLE_TARGET).bin"
+	@cp -f $(BUILD_DIR)/$(GLOW_TARGET).hex $(BUILD_DIR)/$(GLOW_TARGET).bin ../../public/firmware/ch592d-v1/
+	@cp -f $(BUILD_DIR)/$(GLOW_TARGET).hex $(BUILD_DIR)/$(GLOW_TARGET).bin ../../public/firmware/
+	@rm -f ../../public/firmware/ch592d-v1/purple_breath.hex ../../public/firmware/ch592d-v1/purple_breath.bin
+	@rm -f ../../public/firmware/purple_breath.hex ../../public/firmware/purple_breath.bin
+	@$(SIZE) --format=berkeley $(BUILD_DIR)/$(GLOW_TARGET).elf
+	@$(OBJDUMP) -f $(BUILD_DIR)/$(GLOW_TARGET).elf | head -8
+	@echo "Built $(BUILD_DIR)/$(GLOW_TARGET).hex and $(BUILD_DIR)/$(GLOW_TARGET).bin"
 
 $(BUILD_DIR)/$(TARGET).elf: $(OBJS)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS) $(LIBS)
@@ -128,22 +133,22 @@ $(BUILD_DIR)/$(TARGET).hex: $(BUILD_DIR)/$(TARGET).elf
 $(BUILD_DIR)/$(TARGET).bin: $(BUILD_DIR)/$(TARGET).elf
 	$(OBJCOPY) -O binary -S $< $@
 
-$(BUILD_DIR)/$(PURPLE_TARGET).elf: $(PURPLE_OBJS)
-	$(CC) $(PURPLE_LDFLAGS) -o $@ $(PURPLE_OBJS) $(PURPLE_LIBS)
+$(BUILD_DIR)/$(GLOW_TARGET).elf: $(GLOW_OBJS)
+	$(CC) $(GLOW_LDFLAGS) -o $@ $(GLOW_OBJS) $(GLOW_LIBS)
 
-$(BUILD_DIR)/$(PURPLE_TARGET).hex: $(BUILD_DIR)/$(PURPLE_TARGET).elf
+$(BUILD_DIR)/$(GLOW_TARGET).hex: $(BUILD_DIR)/$(GLOW_TARGET).elf
 	$(OBJCOPY) -O ihex $< $@
 
-$(BUILD_DIR)/$(PURPLE_TARGET).bin: $(BUILD_DIR)/$(PURPLE_TARGET).elf
+$(BUILD_DIR)/$(GLOW_TARGET).bin: $(BUILD_DIR)/$(GLOW_TARGET).elf
 	$(OBJCOPY) -O binary -S $< $@
 
-$(BUILD_DIR)/purple/%.o: %.c
+$(BUILD_DIR)/glow/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(PURPLE_CFLAGS) -MMD -MP -MF $(@:.o=.d) -c $< -o $@
+	$(CC) $(GLOW_CFLAGS) -MMD -MP -MF $(@:.o=.d) -c $< -o $@
 
-$(BUILD_DIR)/purple/%.o: %.S
+$(BUILD_DIR)/glow/%.o: %.S
 	@mkdir -p $(dir $@)
-	$(CC) $(PURPLE_CFLAGS) -x assembler-with-cpp -MMD -MP -MF $(@:.o=.d) -c $< -o $@
+	$(CC) $(GLOW_CFLAGS) -x assembler-with-cpp -MMD -MP -MF $(@:.o=.d) -c $< -o $@
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(dir $@)
@@ -163,4 +168,4 @@ clean:
 	rm -rf $(BUILD_DIR)
 
 -include $(OBJS:.o=.d)
--include $(PURPLE_OBJS:.o=.d)
+-include $(GLOW_OBJS:.o=.d)

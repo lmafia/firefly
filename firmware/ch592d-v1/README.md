@@ -1,8 +1,8 @@
-# CH592D 萤火虫 / Firefly 固件 v1.2.1
+# CH592D 萤火虫 / Firefly 固件 v1.2.2
 
 面向 Kyle 的 11×11 mm `CH592D` 共阳 RGB 灯板。板子已经封胶，本版保持出厂单镜像布局，不加入自定义 OTA BootLoader。编译产物：
 
-- 独立紫呼吸（无 BLE，建议先烧来验证硬件）：`firmware/ch592d-v1/build/purple_breath.hex`、`firmware/ch592d-v1/build/purple_breath.bin`
+- 独立萤火虫微光（无 BLE，建议先烧来验证硬件）：`firmware/ch592d-v1/build/firefly_glow.hex`、`firmware/ch592d-v1/build/firefly_glow.bin`
 - BLE RGB：`firmware/ch592d-v1/firefly.hex`、`firmware/ch592d-v1/firefly.bin`
 
 网页也可直接下载上述文件，路径在 `./firmware/ch592d-v1/`，并保留 `./firmware/` 下的兼容副本。
@@ -23,21 +23,21 @@
 
 PB12 / PB13 没有硬件 PWM，三路统一用 TMR0 软件 PWM（0–255）。
 
-## 独立紫呼吸固件
+## 独立萤火虫微光固件
 
-`purple_breath` 不依赖 BLE。上电后红 → 绿 → 蓝各闪约 200 ms，然后进入约 2.8 秒一次的伽马校正紫色呼吸。
+`firefly_glow` 不依赖 BLE。上电后红 → 绿 → 蓝各闪约 200 ms，然后进入暖黄绿萤火虫微光。
 
-- 红 PB14、蓝 PB12 参与呼吸；绿 PB13 保持关闭（高电平）
-- 紫色目标约 `R=160, G=0, B=255`。红灯电阻 120 Ω、蓝灯 220 Ω，所以红通道占空比略低于蓝
+- 颜色约 `R=190, G=255, B=28`，偏暖的黄绿，而不是刺眼的纯绿
+- 节奏是不对称萤火虫脉冲：较快亮起、短暂停留、缓慢熄灭，再留一小段暗歇
 - 保持 LDO 模式，并打开内部 32 kHz RC
 
 ## BLE 上电行为
 
 1. `main()` 一开始、BLE 和看门狗启动之前：如果 SW1 已经按下，并且连续按住满 3 秒，白灯闪 3 次后直接进入 USB ISP。中途松开则继续正常启动。低电量检测不会挡住这一步。
 2. 红 → 绿 → 蓝各亮约 200 ms，用来确认固件已运行、且 R/G/B 脚位正确。
-3. 进入默认**紫色呼吸**，并立刻开始 BLE 广播 `Firefly`。未连接时广播间隔 400 ms。
-4. 短按 PB15：约 420 ms 内没有第二次短按，才切换 暖白 → 红 → 绿 → 蓝 → 彩虹 → 紫色呼吸 → 关灯。
-5. 双击 PB15（两次短按间隔约 420 ms）：红灯快闪 2 次，等按键松开后再延时约 50 ms，然后关闭 BLE、关掉 RGB，并调用 `LowPower_Shutdown(0)` 进入下电模式。关机后 BLE 停止广播。再按 SW1 并松开，芯片复位，重新进入紫色呼吸和蓝牙广播。
+3. 进入默认**萤火虫微光**，并立刻开始 BLE 广播 `Firefly`。未连接时广播间隔 400 ms。
+4. 短按 PB15：约 420 ms 内没有第二次短按，才切换 暖白 → 红 → 绿 → 蓝 → 彩虹 → 萤火虫微光 → 关灯。
+5. 双击 PB15（两次短按间隔约 420 ms）：红灯快闪 2 次，等按键松开后再延时约 50 ms，然后关闭 BLE、关掉 RGB，并调用 `LowPower_Shutdown(0)` 进入下电模式。关机后 BLE 停止广播。再按 SW1 并松开，芯片复位，重新进入萤火虫微光和蓝牙广播。
 6. 芯片供电电压低于 3.18 V 并持续约 6 秒后，进入低电量预警：大约每 4 秒红灯轻闪 80 ms，提醒充电。电压回到 3.23 V 以上才退出预警，避免灯载瞬降造成来回抖动。预警状态写在 16 字节状态包的 flags bit6（`0x40`）。
 7. 芯片供电电压连续约 8 秒不高于 3.05 V 时，红灯慢闪 3 次，再进入同一种下电，避免电池被继续放到 1.0 V。
 8. 长按约 1.5 s 后在 5 s 前松开：软开关。关灯后 BLE 仍保持广播，方便再次连接。
@@ -62,7 +62,7 @@ PB15 同时也是 CH592D 的 BOOT 脚，低电平会让复位后的引导程序�
 - 控制 Characteristic：`19b10001-e8f2-537e-4f6c-d104768a1214`  
   Read + Write + Write Without Response + Notify
 - 状态 Characteristic：`19b10002-e8f2-537e-4f6c-d104768a1214`  
-  Read + Notify。连接后、每 5 秒、以及收到状态命令时上报 16 字节：协议版本、固件 `1.2.1`、供电电压 mV、电量状态、复位原因、运行秒数、空闲关机剩余秒数、电源标志。flags bit6（`0x40`）表示低电量预警已生效；旧解析器可忽略该位
+  Read + Notify。连接后、每 5 秒、以及收到状态命令时上报 16 字节：协议版本、固件 `1.2.2`、供电电压 mV、电量状态、复位原因、运行秒数、空闲关机剩余秒数、电源标志。flags bit6（`0x40`）表示低电量预警已生效；旧解析器可忽略该位
 - 系统命令 Characteristic：`19b10003-e8f2-537e-4f6c-d104768a1214`  
   Write / Write Without Response。必须是 `[0x46, 0x46, opcode]`，避免误写触发：
   - `0x01`：红闪 2 次，断开蓝牙，关闭看门狗，深度关机
@@ -76,7 +76,7 @@ PB15 同时也是 CH592D 的 BOOT 脚，低电平会让复位后的引导程序�
   - 仍接受旧的 5 字节写入；此时呼吸周期和起止亮度保持不变
 - Read 和 Notify 始终返回 8 字节
 
-呼吸模式在一个周期内从起点过渡到终点，再回到起点，并对包络做伽马校正，然后再乘以总亮度 `brightness`。
+呼吸模式在一个周期内从起点过渡到终点，再回到起点，并对包络做伽马校正，然后再乘以总亮度 `brightness`。默认萤火虫微光仍走 `mode = 2`，但包络改成较快亮起、停留、缓慢熄灭和暗歇，其它颜色的呼吸仍用原来的三角波，网页和魔法棒的控制协议不变。
 
 按键改变状态后，若网页已订阅 Notify，会把同一 8 字节同步回去。
 
@@ -89,7 +89,7 @@ cd firmware/ch592d-v1
 make
 ```
 
-或在仓库根目录执行 `npm run firmware:v1`。成功后生成 BLE 与紫呼吸的 `.hex` / `.bin`，并复制到 `public/firmware/ch592d-v1/` 与兼容路径 `public/firmware/`。只编其中一个时可用 `make ble` 或 `make purple`。
+或在仓库根目录执行 `npm run firmware`。成功后生成 BLE 与萤火虫微光的 `.hex` / `.bin`，并复制到 `public/firmware/ch592d-v1/` 与兼容路径 `public/firmware/`。只编其中一个时可用 `make ble` 或 `make glow`。`make purple` 仍指向同一份独立微光固件。
 
 本仓库已附带编译所需的 WCH CH592 EVT/SDK 片段（Apache-2.0），见 `firmware/ch592d-v1/sdk/`。
 
@@ -107,13 +107,13 @@ wchisp config info
 wchisp config disable-debug
 ```
 
-3. 建议先烧紫呼吸固件验证硬件：
+3. 建议先烧萤火虫微光固件验证硬件：
 
 ```bash
-wchisp flash firmware/ch592d-v1/build/purple_breath.hex
+wchisp flash firmware/ch592d-v1/build/firefly_glow.hex
 ```
 
-确认紫色呼吸正常后，再烧 BLE 固件：
+确认萤火虫微光正常后，再烧 BLE 固件：
 
 ```bash
 wchisp flash firmware/ch592d-v1/firefly.hex
@@ -127,7 +127,7 @@ wchisp flash firmware/ch592d-v1/firefly.hex
 wchisp config enable-debug
 ```
 
-烧录完成后重新上电。紫呼吸固件应看到红绿蓝自检后进入紫色呼吸。BLE 固件自检后进入紫色呼吸，手机或 Chrome 可扫描到 `Firefly`。
+烧录完成后重新上电。独立微光固件应看到红绿蓝自检后进入萤火虫微光。BLE 固件自检后进入萤火虫微光，手机或 Chrome 可扫描到 `Firefly`。
 
 以后更新 BLE 固件，不必再断开电池：
 
