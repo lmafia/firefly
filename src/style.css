@@ -78,20 +78,36 @@ h1 {
 
 .status-wrap { position: relative; }
 .status-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   min-height: 36px;
   padding: 0 13px 0 12px;
+  overflow: visible;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 999px;
-  background: rgba(16, 22, 32, 0.72);
+  background: transparent;
   color: #f4f7fb;
   font: inherit;
   cursor: pointer;
+  box-shadow: none;
+}
+.status-pill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: rgba(16, 22, 32, 0.72);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+  pointer-events: none;
+}
+.status-pill > * {
+  position: relative;
+  z-index: 1;
 }
 .dot {
   width: 8px;
@@ -290,21 +306,38 @@ h1 {
 .stage:has(.firefly[data-mode="0"]) .floor-glow { opacity: 0.08; }
 
 .card {
+  position: relative;
   margin-top: 12px;
   padding: 14px 14px 12px;
+  overflow: visible;
   border-radius: var(--radius);
-  background: var(--card);
+  background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  background: var(--card);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
+  pointer-events: none;
+}
+.card > * {
+  position: relative;
+  z-index: 1;
 }
 
-.scenes-card { padding: 16px 8px 13px; }
+.scenes-card { padding: 18px 14px 14px; }
 .scenes {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 0;
+  overflow: visible;
 }
 .scene {
   border: 0;
@@ -312,6 +345,7 @@ h1 {
   color: #8e99a8;
   font: inherit;
   padding: 2px 0 0;
+  overflow: visible;
   cursor: pointer;
   display: grid;
   justify-items: center;
@@ -324,6 +358,7 @@ h1 {
   display: grid;
   place-items: center;
   position: relative;
+  overflow: visible;
 }
 .orb::before {
   content: "";
@@ -376,7 +411,7 @@ h1 {
 .scene span:last-child { font-size: 12px; letter-spacing: 0.01em; font-weight: 500; color: #c5ced8; }
 .scene.active span:last-child { color: #f7f9fc; }
 
-.bri-card { padding: 12px 14px; }
+.bri-card { padding: 14px 16px; }
 .bri-row, .tempo-row {
   display: flex;
   align-items: center;
@@ -407,6 +442,7 @@ h1 {
   height: 26px;
   background: transparent;
   margin: 0;
+  overflow: visible;
 }
 .bri { flex: 1; }
 .slider::-webkit-slider-runnable-track {
@@ -444,12 +480,13 @@ h1 {
   background: #fff;
 }
 
-.tempo-card { padding: 14px 14px 16px; }
-.tempo { display: flex; gap: 8px; margin-left: auto; }
+.tempo-card { padding: 16px 16px 18px; }
+.tempo { display: flex; gap: 8px; margin-left: auto; overflow: visible; }
 .tempo-btn {
   min-width: 54px;
   height: 34px;
   padding: 0 14px;
+  overflow: visible;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(8, 12, 20, 0.55);
@@ -464,7 +501,7 @@ h1 {
   box-shadow: 0 0 0 1px rgba(232, 244, 140, 0.22), 0 0 12px rgba(232, 244, 123, 0.18);
 }
 
-.hue-wrap { margin-top: 14px; padding: 0 2px; }
+.hue-wrap { margin-top: 14px; padding: 2px 4px 4px; overflow: visible; }
 .hue::-webkit-slider-runnable-track {
   height: 12px;
   border-radius: 999px;
@@ -514,6 +551,7 @@ h1 {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  overflow: visible;
   cursor: pointer;
 }
 .util-btn:disabled { opacity: 1; cursor: not-allowed; }
@@ -556,9 +594,12 @@ h1 {
 }
 
 @media (max-width: 360px) {
+  .scenes-card { padding: 16px 12px 13px; }
   .orb { width: 36px; height: 36px; }
   .orb i { width: 18px; height: 18px; }
   .scene span:last-child { font-size: 10px; }
+  .bri-card { padding: 13px 14px; }
+  .tempo-card { padding: 16px 16px 17px; }
   .bri-value { font-size: 18px; }
   h1 { font-size: 22px; }
 }
