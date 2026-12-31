@@ -43,6 +43,33 @@ export const FIREFLY_GLOW_DEFAULTS = {
   breathEnd: 255,
 };
 
+/** Scene chips aligned with the StickS3 wand spells. */
+export const SCENE_PRESETS = [
+  {
+    name: "萤光",
+    mode: 2,
+    r: FIREFLY_GLOW.r,
+    g: FIREFLY_GLOW.g,
+    b: FIREFLY_GLOW.b,
+    breathPeriodDs: FIREFLY_GLOW_DEFAULTS.breathPeriodDs,
+    breathStart: FIREFLY_GLOW_DEFAULTS.breathStart,
+    breathEnd: FIREFLY_GLOW_DEFAULTS.breathEnd,
+  },
+  { name: "暖金", mode: 2, r: 255, g: 180, b: 90, breathPeriodDs: 32, breathStart: 10, breathEnd: 255 },
+  { name: "冰蓝", mode: 2, r: 64, g: 196, b: 255, breathPeriodDs: 26, breathStart: 10, breathEnd: 255 },
+  { name: "烈红", mode: 2, r: 255, g: 24, b: 36, breathPeriodDs: 22, breathStart: 10, breathEnd: 255 },
+  { name: "翠绿", mode: 2, r: 72, g: 230, b: 176, breathPeriodDs: 30, breathStart: 10, breathEnd: 255 },
+  { name: "彩虹", mode: 3, r: 255, g: 80, b: 180, breathPeriodDs: 28, breathStart: 10, breathEnd: 255 },
+  { name: "熄灭", mode: 0, r: 40, g: 40, b: 48, breathPeriodDs: 28, breathStart: 10, breathEnd: 255 },
+];
+
+/** Breath tempo pills matching the StickS3 wand: 慢 4.0 s / 中 2.2 s / 快 0.8 s. */
+export const TEMPOS = [
+  { name: "慢", periodDs: 40 },
+  { name: "中", periodDs: 22 },
+  { name: "快", periodDs: 8 },
+];
+
 export function clampBreathPeriod(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return BREATH_DEFAULTS.breathPeriodDs;
