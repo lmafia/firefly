@@ -7,7 +7,7 @@
     "dev": "vite --host 127.0.0.1 --port 4173",
     "build": "vite build && node scripts/sync-docs.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 8080",
-    "firmware": "make -C firmware"
+    "firmware": "make -C firmware/ch592d-v1"
   },
   "devDependencies": {
     "vite": "^6.3.5"

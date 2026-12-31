@@ -19,13 +19,17 @@
 #define BATTERY_TICK_MS             2000
 #define BATTERY_LOW_MV              3050
 #define BATTERY_LOW_HITS            4
+#define BATTERY_WARN_MV             3180
+#define BATTERY_WARN_CLEAR_MV       3230
+#define BATTERY_WARN_HITS           3
+#define BATTERY_WARN_BLINK_PERIOD   200 /* 200 * 20 ms = 4 s */
+#define BATTERY_WARN_BLINK_TICKS    4   /* 80 ms brief red reminder */
 
 #define DEFAULT_ADVERTISING_INTERVAL         640 /* 640 * 0.625 ms = 400 ms */
 #define HOUSEKEEP_MS                200
 #define STATUS_NOTIFY_MS            5000
 #define IDLE_SHUTDOWN_SEC           600
 #define LOWBAT_BLINK_MS             350
-#define BATTERY_WARN_MV             3200
 #define DEFAULT_DISCOVERABLE_MODE            GAP_ADTYPE_FLAGS_GENERAL
 #define DEFAULT_DESIRED_MIN_CONN_INTERVAL    12
 #define DEFAULT_DESIRED_MAX_CONN_INTERVAL    40
@@ -93,6 +97,8 @@ static uint8_t g_click_wait = 0;
 static uint8_t g_shutdown_busy = 0;
 static signed short g_adc_rough = 0;
 static uint8_t g_lowbat_hits = 0;
+static uint8_t g_warn_hits = 0;
+static uint8_t g_lowbat_warn = 0;
 static uint8_t g_reset_reason = 0;
 static uint32_t g_uptime_ms = 0;
 static uint16_t g_idle_sec = 0;
@@ -237,6 +243,15 @@ static uint8_t ledOutputOff(void)
     return (!g_selftest) && ((!g_power_on) || (g_mode == RGB_MODE_OFF) || (g_brightness == 0));
 }
 
+static uint8_t lowBatWarnBlinkActive(void)
+{
+    if(!g_lowbat_warn || g_selftest || g_shutdown_busy)
+    {
+        return 0;
+    }
+    return ((g_anim % BATTERY_WARN_BLINK_PERIOD) < BATTERY_WARN_BLINK_TICKS);
+}
+
 uint8_t Firefly_AllowSleep(void)
 {
     /* PWM needs TMR0. Sleep only after the LED output is fully off. */
@@ -253,6 +268,14 @@ static void applyLedFrame(void)
     uint8_t r = 0, g = 0, b = 0;
     uint8_t bri = g_brightness;
     uint8_t wave;
+
+    if(lowBatWarnBlinkActive())
+    {
+        /* Subtle charge-needed reminder: brief red pulse, then restore. */
+        Led_ResumePwm();
+        Led_SetDuty(72, 0, 0);
+        return;
+    }
 
     if(g_selftest || !g_power_on || (g_mode == RGB_MODE_OFF) || (bri == 0))
     {
@@ -468,7 +491,7 @@ static uint8_t batteryStatusFromMv(int16_t mv)
     {
         return 2;
     }
-    if(mv <= BATTERY_WARN_MV)
+    if(g_lowbat_warn || (mv < BATTERY_WARN_MV))
     {
         return 1;
     }
@@ -508,6 +531,10 @@ static void fillStatusPacket(uint8_t *pkt)
     if(Firefly_AllowSleep())
     {
         flags |= 0x20;
+    }
+    if(g_lowbat_warn)
+    {
+        flags |= STATUS_FLAG_LOWBAT_WARN;
     }
 
     pkt[0] = STATUS_PROTO_VER;
@@ -572,6 +599,31 @@ static void pollLowBattery(void)
         g_vdd_mv = mv;
     }
     publishStatus(TRUE);
+
+    /* Early warning: VDD33 < 3.18 V for ~6 s, clear only after 3.23 V. */
+    if(!g_lowbat_warn)
+    {
+        if((mv >= 2000) && (mv < BATTERY_WARN_MV))
+        {
+            if(g_warn_hits < BATTERY_WARN_HITS)
+            {
+                g_warn_hits++;
+            }
+            if(g_warn_hits >= BATTERY_WARN_HITS)
+            {
+                g_lowbat_warn = 1;
+            }
+        }
+        else
+        {
+            g_warn_hits = 0;
+        }
+    }
+    else if(mv >= BATTERY_WARN_CLEAR_MV)
+    {
+        g_lowbat_warn = 0;
+        g_warn_hits = 0;
+    }
 
     if(mv < 2000 || mv > BATTERY_LOW_MV)
     {

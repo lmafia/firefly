@@ -119,13 +119,14 @@ function resetTelemetry() {
 }
 
 function applyTelemetry(status) {
-  const label = batteryLabel(status.battery);
+  const warn = status.lowBatteryWarn || status.battery === 1;
+  const label = batteryLabel(status.battery, status.lowBatteryWarn);
   els.fwVersion.textContent = `v${status.version}`;
   els.vddText.textContent = `${status.vddMv} mV`;
   els.uptimeText.textContent = formatUptime(status.uptimeSec);
   els.resetText.textContent = resetReasonLabel(status.resetReason);
   els.batteryBadge.textContent = label;
-  els.batteryBadge.className = `badge ${status.battery === 2 ? "bad" : status.battery === 1 ? "warn" : "ok"}`;
+  els.batteryBadge.className = `badge ${status.battery === 2 ? "bad" : warn ? "warn" : "ok"}`;
   els.linkText.textContent = ble.connected ? "已连接" : "未连接";
   els.syncText.textContent = status.idleLeftSec
     ? `已同步 · 空闲关机还剩 ${formatUptime(status.idleLeftSec)}`
@@ -364,12 +365,12 @@ function bindUi() {
   });
 
   els.ispBtn.addEventListener("click", async () => {
-    const ok = window.confirm("确认进入 USB 烧录模式？板子会白闪 3 下。随后请运行：~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex");
+    const ok = window.confirm("确认进入 USB 烧录模式？板子会白闪 3 下。随后请运行：~/.local/bin/wchisp flash ~/firefly/firmware/ch592d-v1/firefly.hex");
     if (!ok) return;
     try {
       showToast("正在进入 USB 烧录模式");
       await ble.sendCommand(SYS_CMD_ISP);
-      showToast("正在进入 USB 烧录模式，请运行 ~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex");
+      showToast("正在进入 USB 烧录模式，请运行 ~/.local/bin/wchisp flash ~/firefly/firmware/ch592d-v1/firefly.hex");
     } catch (error) {
       showToast(error.message || "烧录指令发送失败");
     }

@@ -7,6 +7,7 @@ export const STATUS_PKT_LEN = 16;
 export const SYS_CMD_SHUTDOWN = 0x01;
 export const SYS_CMD_ISP = 0x02;
 export const SYS_CMD_STATUS = 0x03;
+export const STATUS_FLAG_LOWBAT_WARN = 0x40;
 
 export const MODES = [
   { id: 0, key: "off", label: "关灯" },
@@ -113,12 +114,13 @@ export function decodeStatus(view) {
     uptimeSec: uptime >>> 0,
     idleLeftSec: bytes[12] | (bytes[13] << 8),
     flags: bytes[14],
+    lowBatteryWarn: Boolean(bytes[14] & STATUS_FLAG_LOWBAT_WARN),
   };
 }
 
-export function batteryLabel(code) {
+export function batteryLabel(code, lowBatteryWarn = false) {
   if (code === 2) return "极低";
-  if (code === 1) return "偏低";
+  if (code === 1 || lowBatteryWarn) return "需充电";
   return "正常";
 }
 

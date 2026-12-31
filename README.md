@@ -1,12 +1,13 @@
 # 萤火虫 / Firefly
 
-Kyle 的 11×11 mm CH592D BLE RGB 灯板项目，当前固件版本 **v1.2.0**。板子已经封胶，这一版保持单镜像 Flash，不做自定义 OTA。
+Kyle 的 11×11 mm CH592D BLE RGB 灯板项目，当前固件版本 **v1.2.1**。板子已经封胶，这一版保持单镜像 Flash，不做自定义 OTA。
 
 包含：
 
-1. **独立紫呼吸固件**：`firmware/build/purple_breath.hex` 与 `.bin`，无 BLE，用来先验证硬件
-2. **CH592D BLE 固件**：`firmware/firefly.hex` 与 `firmware/firefly.bin`，上电默认紫色呼吸并广播 `Firefly`
+1. **独立紫呼吸固件**：`firmware/ch592d-v1/build/purple_breath.hex` 与 `.bin`，无 BLE，用来先验证硬件
+2. **CH592D BLE 固件**：`firmware/ch592d-v1/firefly.hex` 与 `firmware/ch592d-v1/firefly.bin`，上电默认紫色呼吸并广播 `Firefly`
 3. **中文 Web Bluetooth 控制器**：本仓库根目录的 Vite 网页，构建结果在 `docs/`
+4. **M5Stack StickS3 魔法棒**：`wand-sticks3/`，作为 BLE Central 遥控 Firefly
 
 ## 网页
 
@@ -34,12 +35,17 @@ node scripts/check-protocol.mjs
 npm run firmware
 ```
 
-详细烧录步骤见 [firmware/README.md](firmware/README.md)。
+详细烧录步骤见 [firmware/README.md](firmware/README.md) 与 [firmware/ch592d-v1/README.md](firmware/ch592d-v1/README.md)。
 
 - 上电后按住 SW1 满 3 秒，或运行中按住满 5 秒：白闪 3 次后进入 USB ISP
 - 双击按键：彻底关机。灯灭且没有蓝牙连接连续 10 分钟，也会自动深度关机
+- 供电电压低于 3.18 V 并持续约 6 秒后，进入低电量预警：红灯大约每 4 秒轻闪一次，状态包 flags bit6（`0x40`）置位
 - 供电电压连续约 8 秒不高于 3.05 V 时，红灯慢闪 3 次后关机
 - 未连接时广播间隔 400 ms。灯灭后才允许 BLE 空闲睡眠，灯亮时保持软件 PWM
+
+## StickS3 魔法棒
+
+`wand-sticks3/` 是给 M5Stack StickS3 用的萤火虫遥控器。短按 `BtnB` 切换紫焰 / 暖金 / 冰蓝 / 烈红 / 翠绿 / 彩虹 / 深睡；按住 `BtnA` 蓄力后甩腕施法。顶部状态栏会读取 Firefly 的 16 字节状态包，并在早期低电量预警时把电压标红。编译说明见 [wand-sticks3/README.md](wand-sticks3/README.md)。
 
 ## 协议
 

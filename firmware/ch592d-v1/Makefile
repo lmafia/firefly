@@ -10,6 +10,10 @@ PREFIX      ?= $(shell command -v riscv-none-elf-gcc >/dev/null 2>&1 && echo ris
                  (command -v riscv64-unknown-elf-gcc >/dev/null 2>&1 && echo riscv64-unknown-elf- || \
                   echo riscv-none-elf-))
 
+# xPack ships nano.specs. Ubuntu gcc-riscv64-unknown-elf often only has picolibc.
+NANO_SPECS  := $(shell $(PREFIX)gcc -print-file-name=nano.specs 2>/dev/null)
+SPECS       := $(if $(wildcard $(NANO_SPECS)),--specs=nano.specs --specs=nosys.specs,--specs=picolibc.specs)
+
 CC          := $(PREFIX)gcc
 OBJCOPY     := $(PREFIX)objcopy
 OBJDUMP     := $(PREFIX)objdump
@@ -64,12 +68,12 @@ DEFS := \
 
 CFLAGS := $(ARCH) -msmall-data-limit=8 -mno-save-restore -Os \
           -fmessage-length=0 -fsigned-char -ffunction-sections -fdata-sections \
-          -std=gnu99 -Wall -Wno-unused $(INCLUDES) $(DEFS) -g
+          -std=gnu99 -Wall -Wno-unused $(INCLUDES) $(DEFS) $(SPECS) -g
 
 LDFLAGS := $(ARCH) -T $(SDK)/Ld/Link.ld -nostartfiles \
            -Xlinker --gc-sections -Xlinker --print-memory-usage \
            -Wl,-Map,$(BUILD_DIR)/$(TARGET).map \
-           --specs=nano.specs --specs=nosys.specs
+           $(SPECS)
 
 LIBS := -L$(SDK)/StdPeriphDriver -lISP592 -L$(SDK)/BLE/LIB -lCH59xBLE
 
@@ -89,11 +93,11 @@ PURPLE_CFLAGS := $(ARCH) -msmall-data-limit=8 -mno-save-restore -Os \
           -fmessage-length=0 -fsigned-char -ffunction-sections -fdata-sections \
           -std=gnu99 -Wall -Wno-unused \
           -I$(SDK)/StdPeriphDriver/inc -I$(SDK)/RVMSIS \
-          -DCLK_OSC32K=1 -DDCDC_ENABLE=FALSE -DINT_SOFT -g
+          -DCLK_OSC32K=1 -DDCDC_ENABLE=FALSE -DINT_SOFT $(SPECS) -g
 PURPLE_LDFLAGS := $(ARCH) -T $(SDK)/Ld/Link.ld -nostartfiles \
            -Xlinker --gc-sections -Xlinker --print-memory-usage \
            -Wl,-Map,$(BUILD_DIR)/$(PURPLE_TARGET).map \
-           --specs=nano.specs --specs=nosys.specs
+           $(SPECS)
 PURPLE_LIBS := -L$(SDK)/StdPeriphDriver -lISP592
 
 .PHONY: all ble purple clean flash-help size
@@ -101,14 +105,16 @@ PURPLE_LIBS := -L$(SDK)/StdPeriphDriver -lISP592
 all: ble purple
 
 ble: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin size
-	@mkdir -p ../public/firmware
-	@cp -f $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin ../public/firmware/
+	@mkdir -p ../../public/firmware/ch592d-v1 ../../public/firmware
+	@cp -f $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin ../../public/firmware/ch592d-v1/
+	@cp -f $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin ../../public/firmware/
 	@cp -f $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin ./
 	@echo "Built $(BUILD_DIR)/$(TARGET).hex and $(BUILD_DIR)/$(TARGET).bin"
 
 purple: $(BUILD_DIR)/$(PURPLE_TARGET).elf $(BUILD_DIR)/$(PURPLE_TARGET).hex $(BUILD_DIR)/$(PURPLE_TARGET).bin
-	@mkdir -p ../public/firmware
-	@cp -f $(BUILD_DIR)/$(PURPLE_TARGET).hex $(BUILD_DIR)/$(PURPLE_TARGET).bin ../public/firmware/
+	@mkdir -p ../../public/firmware/ch592d-v1 ../../public/firmware
+	@cp -f $(BUILD_DIR)/$(PURPLE_TARGET).hex $(BUILD_DIR)/$(PURPLE_TARGET).bin ../../public/firmware/ch592d-v1/
+	@cp -f $(BUILD_DIR)/$(PURPLE_TARGET).hex $(BUILD_DIR)/$(PURPLE_TARGET).bin ../../public/firmware/
 	@$(SIZE) --format=berkeley $(BUILD_DIR)/$(PURPLE_TARGET).elf
 	@$(OBJDUMP) -f $(BUILD_DIR)/$(PURPLE_TARGET).elf | head -8
 	@echo "Built $(BUILD_DIR)/$(PURPLE_TARGET).hex and $(BUILD_DIR)/$(PURPLE_TARGET).bin"

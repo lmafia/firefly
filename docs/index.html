@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#120814" />
     <title>萤火虫</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/index-SjLEXUJz.js"></script>
+    <script type="module" crossorigin src="./assets/index-CxMLejWp.js"></script>
     <link rel="stylesheet" crossorigin href="./assets/index-BdBadbNy.css">
   </head>
   <body>
@@ -125,10 +125,10 @@
         <div class="drawer" id="firmwareDrawer" hidden>
           <p>建议先烧独立紫呼吸固件验证硬件，再烧 BLE 固件。BLE 上电后会红绿蓝自检，然后进入紫色呼吸，并广播 <code>Firefly</code>。</p>
           <div class="downloads">
-            <a class="btn ghost" href="./firmware/purple_breath.hex" download>紫呼吸 .hex</a>
-            <a class="btn ghost" href="./firmware/purple_breath.bin" download>紫呼吸 .bin</a>
-            <a class="btn ghost" href="./firmware/firefly.hex" download>BLE .hex</a>
-            <a class="btn ghost" href="./firmware/firefly.bin" download>BLE .bin</a>
+            <a class="btn ghost" href="./firmware/ch592d-v1/purple_breath.hex" download>紫呼吸 .hex</a>
+            <a class="btn ghost" href="./firmware/ch592d-v1/purple_breath.bin" download>紫呼吸 .bin</a>
+            <a class="btn ghost" href="./firmware/ch592d-v1/firefly.hex" download>BLE .hex</a>
+            <a class="btn ghost" href="./firmware/ch592d-v1/firefly.bin" download>BLE .bin</a>
           </div>
           <ol>
             <li>板子已经封胶时，上电后按住 SW1 满 3 秒，白灯闪 3 次后进入 USB ISP。平时按住满 5 秒也可以。</li>
@@ -139,8 +139,8 @@
 wchisp flash purple_breath.hex</pre>
           <p class="note">确认紫色呼吸正常后，再单独烧录 BLE 固件：</p>
           <pre>wchisp flash firefly.hex</pre>
-          <p class="note">按键：短按切换灯效；约 1.5 秒软关灯，蓝牙仍保持广播；双击按键：彻底关机（停蓝牙、最低功耗，再按唤醒）；上电按住 SW1 满 3 秒，或运行中按住满 5 秒，白灯闪 3 次后进入 USB ISP。然后执行 <code>~/.local/bin/wchisp flash ~/firefly/firmware/firefly.hex</code>。</p>
-          <p class="note">灯灭且没有蓝牙连接连续 10 分钟，板子会自动深度关机。供电电压连续约 8 秒不高于 3.05 V 时，红灯慢闪 3 次后也会关机。</p>
+          <p class="note">按键：短按切换灯效；约 1.5 秒软关灯，蓝牙仍保持广播；双击按键：彻底关机（停蓝牙、最低功耗，再按唤醒）；上电按住 SW1 满 3 秒，或运行中按住满 5 秒，白灯闪 3 次后进入 USB ISP。然后执行 <code>~/.local/bin/wchisp flash ~/firefly/firmware/ch592d-v1/firefly.hex</code>。</p>
+          <p class="note">灯灭且没有蓝牙连接连续 10 分钟，板子会自动深度关机。供电电压低于 3.18 V 并持续约 6 秒后，红灯大约每 4 秒轻闪一次提醒充电。电压连续约 8 秒不高于 3.05 V 时，红灯慢闪 3 次后关机。</p>
           <button class="btn ghost" id="copyCmd" type="button">复制烧录命令</button>
           <p class="note">呼吸灯参数通过 8 字节 BLE 载荷同步：周期 0.5–10.0 秒，起始亮度和结束亮度 0–100%。旧的 5 字节写入仍可改颜色和模式，呼吸参数保持不变。</p>
           <p class="note">硬件：红 PB14、绿 PB13、蓝 PB12，共阳低电平点亮；按键 PB15。无 32.768 kHz 晶振，固件使用内部 32 kHz RC；无 DC-DC 电感，保持 LDO 模式。</p>
