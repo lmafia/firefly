@@ -3,13 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#05070b" />
+    <meta name="theme-color" content="#00030a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>萤火虫</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/index-CrDTBGCm.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BXscp-JQ.css">
+    <script type="module" crossorigin src="./assets/index-CyMWHDU8.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-4X4qPvsS.css">
   </head>
   <body>
     <div class="vignette" aria-hidden="true"></div>
@@ -22,7 +22,7 @@
           <button class="status-pill" id="statusPill" type="button" aria-haspopup="true" aria-expanded="false">
             <span class="dot" id="statusDot" aria-hidden="true"></span>
             <svg class="bt-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M7 7.5 16.5 16 12 20V4l4.5 4L7 16.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M7 7.2 16.4 16.2 12 20.4V3.6l4.4 4.2L7 16.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <span class="status-readout tabular" id="statusReadout">连接</span>
             <span class="chevron" aria-hidden="true">›</span>
@@ -59,8 +59,8 @@
         <div class="bri-row">
           <div class="row-label">
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/>
-              <path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.6 5.6l1.5 1.5M16.9 16.9l1.5 1.5M18.4 5.6l-1.5 1.5M7.1 16.9l-1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+              <circle cx="12" cy="12" r="3.4" fill="currentColor"/>
+              <path d="M12 2.4v2.5M12 19.1v2.5M2.4 12h2.5M19.1 12h2.5M5.05 5.05l1.75 1.75M17.2 17.2l1.75 1.75M18.95 5.05 17.2 6.8M6.8 17.2 5.05 18.95" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
             <span>亮度</span>
           </div>
@@ -73,7 +73,7 @@
         <div class="tempo-row">
           <div class="row-label">
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 12h1.6M8 8.2v7.6M12 5.5v13M16 8.2v7.6M19.4 12H21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              <path d="M4 10.2v3.6M8 7.2v9.6M12 4.4v15.2M16 7.2v9.6M20 10.2v3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
             </svg>
             <span>呼吸节奏</span>
           </div>
@@ -87,16 +87,18 @@
       <section class="card util-card">
         <button class="util-btn" id="shutdownBtn" type="button" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M15.1 4.2A7.8 7.8 0 1 0 19.8 14.4 6.4 6.4 0 0 1 15.1 4.2Z" fill="currentColor"/>
+            <path d="M15.1 3.4A8.4 8.4 0 1 0 20.6 15.2 6.9 6.9 0 0 1 15.1 3.4Z" fill="currentColor"/>
           </svg>
           <span>深度关机</span>
         </button>
         <span class="util-split" aria-hidden="true"></span>
         <button class="util-btn" id="ispBtn" type="button" disabled>
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="8" y="3.4" width="8" height="5.2" rx="1.1" fill="none" stroke="currentColor" stroke-width="1.7"/>
-            <path d="M10 8.6v2.2h4V8.6M12 10.8v6.4M9.4 20.2h5.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-            <path d="M10.2 5.2h.1M13.7 5.2h.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <rect x="8" y="2.6" width="8" height="5.4" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M9.6 8v1.5h4.8V8" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <rect x="7.2" y="9.4" width="9.6" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+            <path d="M12 12.2v5.1M9.8 15.4 12 17.7l2.2-2.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M10.3 5.2h.2M13.5 5.2h.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
           </svg>
           <span>USB 烧录</span>
         </button>
