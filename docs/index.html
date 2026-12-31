@@ -8,8 +8,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>萤火虫</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/index-CrDTBGCm.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BXscp-JQ.css">
+    <script type="module" crossorigin src="./assets/index-BMownoi9.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BPQiO-b5.css">
   </head>
   <body>
     <div class="vignette" aria-hidden="true"></div>
@@ -37,11 +37,12 @@
       <section class="hero" aria-label="萤火虫">
         <div class="stage">
           <div class="sparkles" id="sparkles" aria-hidden="true"></div>
-          <div class="firefly" id="firefly" data-mode="2" role="img" aria-label="3D 萤火虫，尾灯和触角灯光与当前设置同步">
+          <div class="firefly" id="firefly" data-mode="2" role="img" aria-label="动画萤火虫，尾灯和触角灯光与当前设置同步">
             <div class="ff-float">
               <div class="ff-aura ff-aura-outer" aria-hidden="true"></div>
               <div class="ff-aura ff-aura-inner" aria-hidden="true"></div>
-              <img class="ff-body" src="./mascot/firefly-body.webp" alt="" />
+              <img class="ff-body" id="fireflyBody" src="./mascot/firefly-animated.webp" alt="" />
+              <canvas class="ff-canvas" id="fireflyCanvas" aria-hidden="true"></canvas>
               <div class="ff-glow ff-glow-bloom" aria-hidden="true"></div>
               <div class="ff-glow" aria-hidden="true"></div>
               <div class="ff-glow ff-glow-core" aria-hidden="true"></div>
