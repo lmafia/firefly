@@ -2,24 +2,19 @@ import { FireflyBle, bluetoothSupport } from "./ble.js";
 import {
   FIREFLY_GLOW,
   FIREFLY_GLOW_DEFAULTS,
-  MODES,
-  PRESETS,
   SCENE_PRESETS,
   SYS_CMD_ISP,
   SYS_CMD_SHUTDOWN,
   SYS_CMD_STATUS,
   TEMPOS,
-  batteryLabel,
   breathLevel,
   clampBreathPeriod,
   clampByte,
   decodeStatus,
   fireflyLevel,
-  formatUptime,
   gamma8,
   hsvToRgb,
   isFireflyGlow,
-  resetReasonLabel,
   rgbToHex,
   rgbToHsv,
 } from "./protocol.js";
@@ -29,56 +24,28 @@ const state = {
   r: FIREFLY_GLOW.r,
   g: FIREFLY_GLOW.g,
   b: FIREFLY_GLOW.b,
-  brightness: 200,
-  breathPeriodDs: FIREFLY_GLOW_DEFAULTS.breathPeriodDs,
+  brightness: 179,
+  breathPeriodDs: 22,
   breathStart: FIREFLY_GLOW_DEFAULTS.breathStart,
   breathEnd: FIREFLY_GLOW_DEFAULTS.breathEnd,
 };
 
 const els = {
   statusDot: document.getElementById("statusDot"),
-  statusText: document.getElementById("statusText"),
-  statusHint: document.getElementById("statusHint"),
   statusPill: document.getElementById("statusPill"),
-  connectBtn: document.getElementById("connectBtn"),
+  statusReadout: document.getElementById("statusReadout"),
+  statusSheet: document.getElementById("statusSheet"),
   disconnectBtn: document.getElementById("disconnectBtn"),
   firefly: document.getElementById("firefly"),
   bgGlow: document.getElementById("bgGlow"),
-  colorHex: document.getElementById("colorHex"),
-  modeLabel: document.getElementById("modeLabel"),
-  nativeColor: document.getElementById("nativeColor"),
-  wheel: document.getElementById("wheel"),
-  sliderR: document.getElementById("sliderR"),
-  sliderG: document.getElementById("sliderG"),
-  sliderB: document.getElementById("sliderB"),
-  valR: document.getElementById("valR"),
-  valG: document.getElementById("valG"),
-  valB: document.getElementById("valB"),
+  sparkles: document.getElementById("sparkles"),
+  floorGlow: document.getElementById("floorGlow"),
   sliderBri: document.getElementById("sliderBri"),
   briLabel: document.getElementById("briLabel"),
-  sliderBreathPeriod: document.getElementById("sliderBreathPeriod"),
-  breathPeriodLabel: document.getElementById("breathPeriodLabel"),
-  sliderBreathStart: document.getElementById("sliderBreathStart"),
-  breathStartLabel: document.getElementById("breathStartLabel"),
-  sliderBreathEnd: document.getElementById("sliderBreathEnd"),
-  breathEndLabel: document.getElementById("breathEndLabel"),
-  breathPanel: document.getElementById("breathPanel"),
+  sliderHue: document.getElementById("sliderHue"),
   scenes: document.getElementById("scenes"),
-  swatches: document.getElementById("swatches"),
-  modes: document.getElementById("modes"),
   tempos: document.getElementById("tempos"),
-  firmwareToggle: document.getElementById("firmwareToggle"),
-  firmwareDrawer: document.getElementById("firmwareDrawer"),
-  copyCmd: document.getElementById("copyCmd"),
-  flashCmd: document.getElementById("flashCmd"),
   toast: document.getElementById("toast"),
-  batteryBadge: document.getElementById("batteryBadge"),
-  fwVersion: document.getElementById("fwVersion"),
-  vddText: document.getElementById("vddText"),
-  uptimeText: document.getElementById("uptimeText"),
-  resetText: document.getElementById("resetText"),
-  linkText: document.getElementById("linkText"),
-  syncText: document.getElementById("syncText"),
   refreshBtn: document.getElementById("refreshBtn"),
   shutdownBtn: document.getElementById("shutdownBtn"),
   ispBtn: document.getElementById("ispBtn"),
@@ -93,9 +60,9 @@ const ble = new FireflyBle({
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 let applyingRemote = false;
-let wheelHue = 78;
-let wheelSat = 0.89;
 let toastTimer = 0;
+let lastVddText = "";
+let batteryTone = "";
 
 function showToast(text) {
   els.toast.hidden = false;
@@ -106,70 +73,57 @@ function showToast(text) {
   }, 2200);
 }
 
+function closeSheet() {
+  els.statusSheet.hidden = true;
+  els.statusPill.setAttribute("aria-expanded", "false");
+}
+
 function setConnectedUi(connected) {
-  els.statusDot.classList.toggle("on", connected);
-  els.connectBtn.hidden = connected;
-  els.disconnectBtn.hidden = !connected;
-  els.connectBtn.disabled = connected;
-  els.disconnectBtn.disabled = !connected;
+  els.statusDot.classList.toggle("on", connected && !batteryTone);
   els.refreshBtn.disabled = !connected;
   els.shutdownBtn.disabled = !connected;
   els.ispBtn.disabled = !connected;
-  els.linkText.textContent = connected ? "已连接" : "未连接";
+  if (!connected) {
+    els.statusReadout.textContent = "连接";
+    els.statusReadout.className = "status-readout tabular";
+    els.statusDot.className = "dot";
+    lastVddText = "";
+    batteryTone = "";
+    closeSheet();
+  } else if (lastVddText) {
+    els.statusReadout.textContent = lastVddText;
+  } else {
+    els.statusReadout.textContent = "已连接";
+  }
 }
 
 function setStatus(text) {
-  els.statusText.textContent = text;
   setConnectedUi(ble.connected);
   if (text.includes("同步成功")) showToast("同步成功");
   else if (text.includes("扫描")) showToast("扫描中");
   else if (text.includes("正在连接")) showToast("连接中");
   else if (text.includes("读取设备状态")) showToast("读取状态中");
-  else showToast(text);
+  else if (text && text !== "未连接") showToast(text);
 }
 
 function resetTelemetry() {
-  els.batteryBadge.hidden = true;
-  els.batteryBadge.className = "badge";
-  els.batteryBadge.textContent = "需充电";
-  els.fwVersion.textContent = "—";
-  els.vddText.textContent = "VDD33 —";
-  els.vddText.className = "vdd tabular";
-  els.uptimeText.textContent = "—";
-  els.resetText.textContent = "—";
-  els.linkText.textContent = "未连接";
-  els.syncText.textContent = "等待连接";
+  lastVddText = "";
+  batteryTone = "";
   setConnectedUi(false);
 }
 
 function applyTelemetry(status) {
   const warn = status.lowBatteryWarn || status.battery === 1;
   const critical = status.battery === 2;
-  const label = batteryLabel(status.battery, status.lowBatteryWarn);
-  els.fwVersion.textContent = `v${status.version}`;
-  els.vddText.textContent = `VDD33 ${status.vddMv} mV`;
-  els.vddText.className = `vdd tabular${critical ? " bad" : warn ? " warn" : ""}`;
-  els.uptimeText.textContent = formatUptime(status.uptimeSec);
-  els.resetText.textContent = resetReasonLabel(status.resetReason);
-  els.batteryBadge.hidden = !(warn || critical);
-  els.batteryBadge.textContent = label;
-  els.batteryBadge.className = `badge ${critical ? "bad" : "warn"}`;
-  els.linkText.textContent = ble.connected ? "已连接" : "未连接";
-  els.syncText.textContent = status.idleLeftSec
-    ? `空闲关机 ${formatUptime(status.idleLeftSec)}`
-    : "已同步";
+  batteryTone = critical ? "bad" : warn ? "warn" : "";
+  lastVddText = `${(status.vddMv / 1000).toFixed(2)} V`;
+  els.statusReadout.textContent = lastVddText;
+  els.statusReadout.className = `status-readout tabular${batteryTone ? ` ${batteryTone}` : ""}`;
+  els.statusDot.className = `dot on${batteryTone ? ` ${batteryTone}` : ""}`;
 }
 
 function brightnessPercent(value = state.brightness) {
   return Math.round((value / 255) * 100);
-}
-
-function percentToByte(percent) {
-  return clampByte((Number(percent) / 100) * 255);
-}
-
-function breathPeriodText() {
-  return `${(state.breathPeriodDs / 10).toFixed(1)} s`;
 }
 
 function fillSlider(input, min, max) {
@@ -184,39 +138,20 @@ function sceneIsActive(scene) {
 }
 
 function render() {
-  const hex = rgbToHex(state.r, state.g, state.b);
   const pct = brightnessPercent();
-  const mode = MODES.find((item) => item.id === state.mode) || MODES[0];
-  const firefly = state.mode === 2 && isFireflyGlow(state.r, state.g, state.b);
-  els.sliderR.value = String(state.r);
-  els.sliderG.value = String(state.g);
-  els.sliderB.value = String(state.b);
-  els.valR.textContent = String(state.r);
-  els.valG.textContent = String(state.g);
-  els.valB.textContent = String(state.b);
+  const hsv = rgbToHsv(state.r, state.g, state.b);
   els.sliderBri.value = String(pct);
   els.briLabel.textContent = `${pct}%`;
-  els.sliderBreathPeriod.value = String(state.breathPeriodDs);
-  els.breathPeriodLabel.textContent = breathPeriodText();
-  els.sliderBreathStart.value = String(brightnessPercent(state.breathStart));
-  els.breathStartLabel.textContent = `${brightnessPercent(state.breathStart)}%`;
-  els.sliderBreathEnd.value = String(brightnessPercent(state.breathEnd));
-  els.breathEndLabel.textContent = `${brightnessPercent(state.breathEnd)}%`;
-  els.nativeColor.value = hex;
-  els.colorHex.textContent = hex.toUpperCase();
-  els.modeLabel.textContent = `${firefly ? "萤光" : mode.label} · 亮度 ${pct}%`;
+  els.sliderHue.value = String(Math.round(hsv.h));
   setGlowColor(state.r, state.g, state.b);
   els.firefly.dataset.mode = String(state.mode);
   if (state.mode !== 2 && state.mode !== 3 && state.mode !== 4) {
     const rest = state.mode === 0 ? 0.04 : Math.max(0.16, state.brightness / 255);
     els.firefly.style.setProperty("--bri", String(rest));
+    els.floorGlow.style.setProperty("--bri", String(rest));
   }
-  document.documentElement.style.setProperty("--glow-a", state.mode === 0 ? "0.08" : "0.28");
-  els.breathPanel.hidden = state.mode !== 2;
-  document.querySelectorAll(".mode").forEach((btn) => {
-    btn.classList.toggle("active", Number(btn.dataset.mode) === state.mode);
-  });
-  document.querySelectorAll(".chip").forEach((btn) => {
+  document.documentElement.style.setProperty("--glow-a", state.mode === 0 ? "0.06" : "0.26");
+  document.querySelectorAll(".scene").forEach((btn) => {
     const scene = SCENE_PRESETS.find((item) => item.name === btn.dataset.scene);
     btn.classList.toggle("active", Boolean(scene && sceneIsActive(scene)));
   });
@@ -224,21 +159,11 @@ function render() {
     btn.classList.toggle("active", Number(btn.dataset.period) === state.breathPeriodDs);
   });
   fillSlider(els.sliderBri, 0, 100);
-  fillSlider(els.sliderBreathPeriod, 5, 100);
-  fillSlider(els.sliderBreathStart, 0, 100);
-  fillSlider(els.sliderBreathEnd, 0, 100);
-  fillSlider(els.sliderR, 0, 255);
-  fillSlider(els.sliderG, 0, 255);
-  fillSlider(els.sliderB, 0, 255);
-  drawWheel();
 }
 
 function send(immediate = false) {
   if (applyingRemote) return;
-  const pending = ble.queueState({ ...state }, { immediate });
-  if (immediate && ble.connected) {
-    pending.then(() => showToast("指令已发送"));
-  }
+  ble.queueState({ ...state }, { immediate });
 }
 
 function applyRemoteState(next) {
@@ -251,9 +176,6 @@ function applyRemoteState(next) {
   state.breathPeriodDs = clampBreathPeriod(next.breathPeriodDs);
   state.breathStart = clampByte(next.breathStart);
   state.breathEnd = clampByte(next.breathEnd);
-  const hsv = rgbToHsv(state.r, state.g, state.b);
-  wheelHue = hsv.h;
-  wheelSat = hsv.s;
   render();
   applyingRemote = false;
 }
@@ -262,10 +184,7 @@ function setRgb(r, g, b, { keepMode = true } = {}) {
   state.r = clampByte(r);
   state.g = clampByte(g);
   state.b = clampByte(b);
-  if (!keepMode && state.mode === 0) state.mode = 1;
-  const hsv = rgbToHsv(state.r, state.g, state.b);
-  wheelHue = hsv.h;
-  wheelSat = hsv.s || wheelSat;
+  if (!keepMode && (state.mode === 0 || state.mode === 3)) state.mode = 2;
   render();
   send();
 }
@@ -278,85 +197,11 @@ function applyScene(scene) {
     state.r = scene.r;
     state.g = scene.g;
     state.b = scene.b;
-    state.breathPeriodDs = clampBreathPeriod(scene.breathPeriodDs);
     state.breathStart = clampByte(scene.breathStart);
     state.breathEnd = clampByte(scene.breathEnd);
-    const hsv = rgbToHsv(state.r, state.g, state.b);
-    wheelHue = hsv.h;
-    wheelSat = hsv.s || wheelSat;
   }
   render();
   send(true);
-}
-
-function drawWheel() {
-  const canvas = els.wheel;
-  const ctx = canvas.getContext("2d");
-  const { width, height } = canvas;
-  const cx = width / 2;
-  const cy = height / 2;
-  const radius = Math.min(cx, cy) - 8;
-  const image = ctx.createImageData(width, height);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const dx = x - cx;
-      const dy = y - cy;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const i = (y * width + x) * 4;
-      if (dist <= radius) {
-        const h = (Math.atan2(dy, dx) * 180) / Math.PI + 180;
-        const s = dist / radius;
-        const rgb = hsvToRgb(h, s, 1);
-        image.data[i] = rgb.r;
-        image.data[i + 1] = rgb.g;
-        image.data[i + 2] = rgb.b;
-        image.data[i + 3] = 255;
-      } else {
-        image.data[i + 3] = 0;
-      }
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-  const angle = ((wheelHue - 180) * Math.PI) / 180;
-  const px = cx + Math.cos(angle) * wheelSat * radius;
-  const py = cy + Math.sin(angle) * wheelSat * radius;
-  ctx.beginPath();
-  ctx.arc(px, py, 9, 0, Math.PI * 2);
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 3;
-  ctx.stroke();
-}
-
-function pickWheel(event) {
-  const rect = els.wheel.getBoundingClientRect();
-  const x = ((event.clientX - rect.left) / rect.width) * els.wheel.width;
-  const y = ((event.clientY - rect.top) / rect.height) * els.wheel.height;
-  const cx = els.wheel.width / 2;
-  const cy = els.wheel.height / 2;
-  const dx = x - cx;
-  const dy = y - cy;
-  const radius = Math.min(cx, cy) - 8;
-  const dist = Math.min(radius, Math.sqrt(dx * dx + dy * dy));
-  wheelHue = (Math.atan2(dy, dx) * 180) / Math.PI + 180;
-  wheelSat = dist / radius;
-  const rgb = hsvToRgb(wheelHue, wheelSat, 1);
-  setRgb(rgb.r, rgb.g, rgb.b, { keepMode: false });
-}
-
-function bindWheel() {
-  let dragging = false;
-  els.wheel.addEventListener("pointerdown", (event) => {
-    dragging = true;
-    els.wheel.setPointerCapture(event.pointerId);
-    pickWheel(event);
-  });
-  els.wheel.addEventListener("pointermove", (event) => {
-    if (dragging) pickWheel(event);
-  });
-  els.wheel.addEventListener("pointerup", () => {
-    dragging = false;
-    send(true);
-  });
 }
 
 function buildScenes() {
@@ -364,48 +209,14 @@ function buildScenes() {
   SCENE_PRESETS.forEach((scene) => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "chip";
+    btn.className = "scene";
     btn.dataset.scene = scene.name;
-    const swatch = scene.mode === 0 ? "#3a3324" : rgbToHex(scene.r, scene.g, scene.b);
-    btn.innerHTML = `<i style="background:${swatch};color:${swatch}"></i>${scene.name}`;
+    const hex = rgbToHex(scene.r, scene.g, scene.b);
+    const orbClass = scene.mode === 0 ? "orb off" : scene.mode === 3 ? "orb rainbow" : "orb";
+    const swatch = scene.mode === 0 ? "" : `style="background:${hex};color:${hex}"`;
+    btn.innerHTML = `<span class="${orbClass}"><i ${swatch}></i></span><span>${scene.name}</span>`;
     btn.addEventListener("click", () => applyScene(scene));
     els.scenes.appendChild(btn);
-  });
-}
-
-function buildSwatches() {
-  els.swatches.innerHTML = "";
-  PRESETS.forEach((preset) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "swatch";
-    btn.title = preset.name;
-    btn.setAttribute("aria-label", preset.name);
-    const hex = rgbToHex(preset.r, preset.g, preset.b);
-    btn.innerHTML = `<i style="background:${hex};color:${hex}"></i><span>${preset.name}</span>`;
-    btn.addEventListener("click", () => {
-      if (state.mode === 0) state.mode = 1;
-      setRgb(preset.r, preset.g, preset.b);
-      send(true);
-    });
-    els.swatches.appendChild(btn);
-  });
-}
-
-function buildModes() {
-  els.modes.innerHTML = "";
-  MODES.forEach((mode) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "mode";
-    btn.dataset.mode = String(mode.id);
-    btn.textContent = mode.label;
-    btn.addEventListener("click", () => {
-      state.mode = mode.id;
-      render();
-      send(true);
-    });
-    els.modes.appendChild(btn);
   });
 }
 
@@ -427,21 +238,32 @@ function buildTempos() {
   });
 }
 
+function buildSparkles() {
+  const spots = [
+    [12, 28], [22, 62], [34, 18], [48, 74], [58, 22],
+    [70, 58], [78, 34], [86, 68], [18, 46], [64, 80],
+  ];
+  els.sparkles.innerHTML = spots.map(([x, y], i) => (
+    `<i class="spark" style="left:${x}%;top:${y}%;--dur:${4.8 + (i % 4) * 0.7}s;--delay:${i * 0.28}s;--spark-a:${0.45 + (i % 3) * 0.15}"></i>`
+  )).join("");
+}
+
 function bindConfirm(btn, idleLabel, confirmLabel, action) {
+  const label = btn.querySelector("span");
   let timer = 0;
   const reset = () => {
     btn.dataset.armed = "0";
-    btn.textContent = idleLabel;
+    label.textContent = idleLabel;
     btn.classList.remove("armed");
   };
   btn.addEventListener("click", async () => {
     if (btn.disabled) return;
     if (btn.dataset.armed !== "1") {
       btn.dataset.armed = "1";
-      btn.textContent = confirmLabel;
+      label.textContent = confirmLabel;
       btn.classList.add("armed");
       window.clearTimeout(timer);
-      timer = window.setTimeout(reset, 2800);
+      timer = window.setTimeout(reset, 3000);
       return;
     }
     window.clearTimeout(timer);
@@ -450,41 +272,52 @@ function bindConfirm(btn, idleLabel, confirmLabel, action) {
   });
 }
 
-function bindUi() {
-  const support = bluetoothSupport();
-  if (!support.ok) {
-    els.statusHint.textContent = support.reason;
-  }
-
-  els.connectBtn.addEventListener("click", async () => {
+async function connectDevice() {
+  try {
+    await ble.connect();
+    setStatus(`同步成功，已连接 ${ble.device?.name || "Firefly"}`);
     try {
-      await ble.connect();
-      setStatus(`同步成功，已连接 ${ble.device?.name || "Firefly"}`);
-      try {
-        await ble.sendCommand(SYS_CMD_STATUS);
-      } catch {
-        // Older firmware can still control the LED without the status command.
-      }
-    } catch (error) {
-      if (error?.name === "NotFoundError") {
-        setStatus("已取消选择设备");
-      } else {
-        setStatus(error.message || "连接失败");
-      }
-      const supportNow = bluetoothSupport();
-      if (!supportNow.ok) {
-        els.statusHint.textContent = "请使用 Chrome 或 Edge（macOS / Android），并通过 HTTPS 打开本页。";
-      }
+      await ble.sendCommand(SYS_CMD_STATUS);
+    } catch {
+      // Older firmware can still control the LED without the status command.
+    }
+  } catch (error) {
+    if (error?.name === "NotFoundError") {
+      setStatus("已取消选择设备");
+    } else {
+      setStatus(error.message || "连接失败");
+    }
+    const supportNow = bluetoothSupport();
+    if (!supportNow.ok) showToast(supportNow.reason);
+  }
+}
+
+function bindUi() {
+  els.statusPill.addEventListener("click", async () => {
+    if (!ble.connected) {
+      await connectDevice();
+      return;
+    }
+    const open = els.statusSheet.hidden;
+    els.statusSheet.hidden = !open;
+    els.statusPill.setAttribute("aria-expanded", String(open));
+  });
+
+  document.addEventListener("click", (event) => {
+    if (!els.statusSheet.hidden && !els.statusPill.contains(event.target) && !els.statusSheet.contains(event.target)) {
+      closeSheet();
     }
   });
 
   els.disconnectBtn.addEventListener("click", async () => {
+    closeSheet();
     await ble.disconnect();
     resetTelemetry();
     setStatus("未连接");
   });
 
   els.refreshBtn.addEventListener("click", async () => {
+    closeSheet();
     try {
       showToast("正在刷新状态");
       await ble.sendCommand(SYS_CMD_STATUS);
@@ -499,31 +332,22 @@ function bindUi() {
     }
   });
 
-  bindConfirm(els.shutdownBtn, "深度关机", "再点一次确认关机", async () => {
+  bindConfirm(els.shutdownBtn, "深度关机", "再点确认关机", async () => {
     try {
       showToast("正在进入深睡");
       await ble.sendCommand(SYS_CMD_SHUTDOWN);
-      showToast("正在进入深睡");
     } catch (error) {
       showToast(error.message || "关机指令发送失败");
     }
   });
 
-  bindConfirm(els.ispBtn, "进入 USB 烧录", "再点一次确认烧录", async () => {
+  bindConfirm(els.ispBtn, "USB 烧录", "再点确认烧录", async () => {
     try {
       showToast("正在进入 USB 烧录模式");
       await ble.sendCommand(SYS_CMD_ISP);
-      showToast("正在进入 USB 烧录模式，请运行 ~/.local/bin/wchisp flash ~/firefly/firmware/ch592d-v1/firefly.hex");
     } catch (error) {
       showToast(error.message || "烧录指令发送失败");
     }
-  });
-
-  ["sliderR", "sliderG", "sliderB"].forEach((id) => {
-    els[id].addEventListener("input", () => {
-      setRgb(els.sliderR.value, els.sliderG.value, els.sliderB.value, { keepMode: false });
-    });
-    els[id].addEventListener("change", () => send(true));
   });
 
   els.sliderBri.addEventListener("input", () => {
@@ -533,55 +357,11 @@ function bindUi() {
   });
   els.sliderBri.addEventListener("change", () => send(true));
 
-  els.sliderBreathPeriod.addEventListener("input", () => {
-    state.breathPeriodDs = clampBreathPeriod(els.sliderBreathPeriod.value);
-    render();
-    send();
+  els.sliderHue.addEventListener("input", () => {
+    const rgb = hsvToRgb(Number(els.sliderHue.value), 0.86, 1);
+    setRgb(rgb.r, rgb.g, rgb.b, { keepMode: false });
   });
-  els.sliderBreathPeriod.addEventListener("change", () => send(true));
-
-  els.sliderBreathStart.addEventListener("input", () => {
-    state.breathStart = percentToByte(els.sliderBreathStart.value);
-    render();
-    send();
-  });
-  els.sliderBreathStart.addEventListener("change", () => send(true));
-
-  els.sliderBreathEnd.addEventListener("input", () => {
-    state.breathEnd = percentToByte(els.sliderBreathEnd.value);
-    render();
-    send();
-  });
-  els.sliderBreathEnd.addEventListener("change", () => send(true));
-
-  els.nativeColor.addEventListener("input", () => {
-    const hex = els.nativeColor.value;
-    setRgb(
-      parseInt(hex.slice(1, 3), 16),
-      parseInt(hex.slice(3, 5), 16),
-      parseInt(hex.slice(5, 7), 16),
-      { keepMode: false },
-    );
-  });
-
-  els.firmwareToggle.addEventListener("click", () => {
-    const open = els.firmwareDrawer.hidden;
-    els.firmwareDrawer.hidden = !open;
-    els.firmwareToggle.setAttribute("aria-expanded", String(open));
-    els.firmwareToggle.querySelector("span").textContent = open ? "收起" : "展开";
-  });
-
-  els.copyCmd.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(els.flashCmd.textContent);
-      els.copyCmd.textContent = "已复制";
-      setTimeout(() => {
-        els.copyCmd.textContent = "复制烧录命令";
-      }, 1200);
-    } catch {
-      els.copyCmd.textContent = "请手动复制";
-    }
-  });
+  els.sliderHue.addEventListener("change", () => send(true));
 }
 
 function setGlowColor(r, g, b) {
@@ -593,6 +373,11 @@ function setGlowColor(r, g, b) {
   els.bgGlow.style.setProperty("--glow-rgb", rgb);
 }
 
+function setBri(value) {
+  els.firefly.style.setProperty("--bri", String(value));
+  els.floorGlow.style.setProperty("--bri", String(value));
+}
+
 function animatePreview(now) {
   const briScale = state.brightness / 255;
   if (state.mode === 2) {
@@ -602,24 +387,22 @@ function animatePreview(now) {
       : breathLevel(now / periodMs, state.breathStart, state.breathEnd);
     const envelope = gamma8(level) / 255;
     const bri = envelope * briScale;
-    els.firefly.style.setProperty("--bri", String(Math.max(0.05, bri)));
-    document.documentElement.style.setProperty("--glow-a", String(0.1 + bri * 0.28));
+    setBri(Math.max(0.05, bri));
+    document.documentElement.style.setProperty("--glow-a", String(0.08 + bri * 0.26));
   } else if (state.mode === 3) {
     const hue = reduceMotion ? 0 : (now / 28) % 360;
     const rgb = hsvToRgb(hue, 0.72, 1);
     setGlowColor(rgb.r, rgb.g, rgb.b);
     const shimmer = reduceMotion ? 0.78 : 0.55 + 0.25 * (0.5 + 0.5 * Math.sin(now / 420));
-    els.firefly.style.setProperty("--bri", String(Math.max(0.12, shimmer * briScale)));
-    document.documentElement.style.setProperty("--glow-a", String(0.16 + shimmer * 0.18));
+    setBri(Math.max(0.12, shimmer * briScale));
+    document.documentElement.style.setProperty("--glow-a", String(0.14 + shimmer * 0.16));
   } else if (state.mode === 4) {
     const on = reduceMotion ? true : Math.floor(now / 360) % 2 === 0;
-    const bri = on ? Math.max(0.16, briScale) : 0.05;
-    els.firefly.style.setProperty("--bri", String(bri));
-    document.documentElement.style.setProperty("--glow-a", on ? "0.28" : "0.08");
+    setBri(on ? Math.max(0.16, briScale) : 0.05);
   } else if (state.mode === 1) {
-    els.firefly.style.setProperty("--bri", String(Math.max(0.16, briScale)));
+    setBri(Math.max(0.16, briScale));
   } else {
-    els.firefly.style.setProperty("--bri", "0.04");
+    setBri(0.04);
   }
   requestAnimationFrame(animatePreview);
 }
@@ -628,12 +411,10 @@ const glowMaskUrl = new URL("./mascot/firefly-glow.webp", window.location.href).
 els.firefly.style.setProperty("--glow-mask", `url("${glowMaskUrl}")`);
 
 buildScenes();
-buildSwatches();
-buildModes();
 buildTempos();
-bindWheel();
+buildSparkles();
 bindUi();
 render();
 resetTelemetry();
-setStatus("未连接");
+setStatus("");
 requestAnimationFrame(animatePreview);
