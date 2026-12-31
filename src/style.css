@@ -13,7 +13,7 @@
   --bad: #ef6b6b;
   --ok: #8dff4a;
   --radius: 26px;
-  font-family: "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -140,7 +140,7 @@ h1 {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  min-width: 132px;
+  min-width: 124px;
   padding: 6px;
   border-radius: 16px;
   border: 1px solid var(--line);
@@ -450,7 +450,14 @@ h1 {
   width: 22px;
   height: 22px;
 }
-.scene span:last-child { font-size: 12px; letter-spacing: 0.01em; font-weight: 500; color: #c5ced8; }
+.scene span:last-child {
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  font-weight: 500;
+  color: #c5ced8;
+  white-space: nowrap;
+  max-width: 100%;
+}
 .scene.active span:last-child { color: #f7f9fc; }
 
 .bri-card { padding: 14px 16px; }
@@ -525,9 +532,9 @@ h1 {
 .tempo-card { padding: 16px 16px 18px; }
 .tempo { display: flex; gap: 8px; margin-left: auto; overflow: visible; }
 .tempo-btn {
-  min-width: 54px;
+  min-width: 48px;
   height: 34px;
-  padding: 0 14px;
+  padding: 0 12px;
   overflow: visible;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -640,7 +647,7 @@ h1 {
   .orb { width: 36px; height: 36px; }
   .orb::before { width: 48px; height: 48px; }
   .orb i { width: 18px; height: 18px; }
-  .scene span:last-child { font-size: 10px; }
+  .scene span:last-child { font-size: 10px; letter-spacing: 0; }
   .bri-card { padding: 13px 14px; }
   .tempo-card { padding: 16px 16px 17px; }
   .bri-value { font-size: 18px; }

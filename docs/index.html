@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#03060b" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>萤火虫</title>
+    <title>Firefly</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <script type="module" crossorigin src="./assets/index-DCulcV_C.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DdiAvou2.css">
+    <script type="module" crossorigin src="./assets/index-aSDuQe4_.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DFLwBEiZ.css">
   </head>
   <body>
     <div class="vignette" aria-hidden="true"></div>
@@ -17,27 +17,27 @@
 
     <main class="app">
       <header class="topbar">
-        <h1>萤火虫</h1>
+        <h1>Firefly</h1>
         <div class="status-wrap">
           <button class="status-pill" id="statusPill" type="button" aria-haspopup="true" aria-expanded="false">
             <span class="dot" id="statusDot" aria-hidden="true"></span>
             <svg class="bt-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 7.2 16.4 16.2 12 20.4V3.6l4.4 4.2L7 16.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span class="status-readout tabular" id="statusReadout">连接</span>
+            <span class="status-readout tabular" id="statusReadout">Connect</span>
             <span class="chevron" aria-hidden="true">›</span>
           </button>
           <div class="status-sheet" id="statusSheet" hidden>
-            <button type="button" id="refreshBtn">刷新状态</button>
-            <button type="button" id="disconnectBtn">断开连接</button>
+            <button type="button" id="refreshBtn">Refresh</button>
+            <button type="button" id="disconnectBtn">Disconnect</button>
           </div>
         </div>
       </header>
 
-      <section class="hero" aria-label="萤火虫">
+      <section class="hero" aria-label="Firefly">
         <div class="stage">
           <div class="sparkles" id="sparkles" aria-hidden="true"></div>
-          <div class="firefly" id="firefly" data-mode="2" role="img" aria-label="动画萤火虫，尾灯和触角灯光与当前设置同步">
+          <div class="firefly" id="firefly" data-mode="2" role="img" aria-label="Animated firefly whose tail and antenna lights follow the current settings">
             <div class="ff-float">
               <div class="ff-aura ff-aura-outer" aria-hidden="true"></div>
               <div class="ff-aura ff-aura-inner" aria-hidden="true"></div>
@@ -63,9 +63,9 @@
               <circle cx="12" cy="12" r="3.4" fill="currentColor"/>
               <path d="M12 2.4v2.5M12 19.1v2.5M2.4 12h2.5M19.1 12h2.5M5.05 5.05l1.75 1.75M17.2 17.2l1.75 1.75M18.95 5.05 17.2 6.8M6.8 17.2 5.05 18.95" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
-            <span>亮度</span>
+            <span>Brightness</span>
           </div>
-          <input id="sliderBri" class="slider bri" type="range" min="0" max="100" value="70" aria-label="亮度" />
+          <input id="sliderBri" class="slider bri" type="range" min="0" max="100" value="70" aria-label="Brightness" />
           <span class="bri-value tabular" id="briLabel">70%</span>
         </div>
       </section>
@@ -76,12 +76,12 @@
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 10.2v3.6M8 7.2v9.6M12 4.4v15.2M16 7.2v9.6M20 10.2v3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
             </svg>
-            <span>呼吸节奏</span>
+            <span>Breath</span>
           </div>
-          <div class="tempo" id="tempos" role="group" aria-label="呼吸节奏"></div>
+          <div class="tempo" id="tempos" role="group" aria-label="Breath"></div>
         </div>
         <div class="hue-wrap">
-          <input id="sliderHue" class="hue" type="range" min="0" max="360" value="78" aria-label="色相" />
+          <input id="sliderHue" class="hue" type="range" min="0" max="360" value="78" aria-label="Hue" />
         </div>
       </section>
 
@@ -90,7 +90,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15.1 3.4A8.4 8.4 0 1 0 20.6 15.2 6.9 6.9 0 0 1 15.1 3.4Z" fill="currentColor"/>
           </svg>
-          <span>深度关机</span>
+          <span>Deep Sleep</span>
         </button>
         <span class="util-split" aria-hidden="true"></span>
         <button class="util-btn" id="ispBtn" type="button" disabled>
@@ -101,7 +101,7 @@
             <path d="M12 12.2v5.1M9.8 15.4 12 17.7l2.2-2.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
             <path d="M10.3 5.2h.2M13.5 5.2h.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
           </svg>
-          <span>USB 烧录</span>
+          <span>USB Flash</span>
         </button>
       </section>
 

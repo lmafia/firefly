@@ -86,7 +86,7 @@ function setConnectedUi(connected) {
   els.shutdownBtn.disabled = !connected;
   els.ispBtn.disabled = !connected;
   if (!connected) {
-    els.statusReadout.textContent = "连接";
+    els.statusReadout.textContent = "Connect";
     els.statusReadout.className = "status-readout tabular";
     els.statusDot.className = "dot";
     lastVddText = "";
@@ -95,17 +95,20 @@ function setConnectedUi(connected) {
   } else if (lastVddText) {
     els.statusReadout.textContent = lastVddText;
   } else {
-    els.statusReadout.textContent = "已连接";
+    els.statusReadout.textContent = "Connected";
   }
 }
 
 function setStatus(text) {
   setConnectedUi(ble.connected);
-  if (text.includes("同步成功")) showToast("同步成功");
-  else if (text.includes("扫描")) showToast("扫描中");
-  else if (text.includes("正在连接")) showToast("连接中");
-  else if (text.includes("读取设备状态")) showToast("读取状态中");
-  else if (text && text !== "未连接") showToast(text);
+  if (!ble.connected && /Scanning|Connecting|Reading/.test(text)) {
+    els.statusReadout.textContent = "Connecting...";
+  }
+  if (text.includes("Synced")) showToast("Synced");
+  else if (text.includes("Scanning")) showToast("Scanning...");
+  else if (text.includes("Connecting")) showToast("Connecting...");
+  else if (text.includes("Reading device status")) showToast("Reading status...");
+  else if (text && text !== "Disconnected") showToast(text);
 }
 
 function resetTelemetry() {
@@ -284,7 +287,7 @@ function bindConfirm(btn, idleLabel, confirmLabel, action) {
 async function connectDevice() {
   try {
     await ble.connect();
-    setStatus(`同步成功，已连接 ${ble.device?.name || "Firefly"}`);
+    setStatus(`Synced, connected to ${ble.device?.name || "Firefly"}`);
     try {
       await ble.sendCommand(SYS_CMD_STATUS);
     } catch {
@@ -292,9 +295,9 @@ async function connectDevice() {
     }
   } catch (error) {
     if (error?.name === "NotFoundError") {
-      setStatus("已取消选择设备");
+      setStatus("Device selection cancelled");
     } else {
-      setStatus(error.message || "连接失败");
+      setStatus(error.message || "Connection failed");
     }
     const supportNow = bluetoothSupport();
     if (!supportNow.ok) showToast(supportNow.reason);
@@ -322,40 +325,40 @@ function bindUi() {
     closeSheet();
     await ble.disconnect();
     resetTelemetry();
-    setStatus("未连接");
+    setStatus("Disconnected");
   });
 
   els.refreshBtn.addEventListener("click", async () => {
     closeSheet();
     try {
-      showToast("正在刷新状态");
+      showToast("Refreshing status...");
       await ble.sendCommand(SYS_CMD_STATUS);
       if (ble.statusCharacteristic) {
         const statusValue = await ble.statusCharacteristic.readValue();
         const status = decodeStatus(statusValue);
         if (status) applyTelemetry(status);
       }
-      showToast("状态已刷新");
+      showToast("Status refreshed");
     } catch (error) {
-      showToast(error.message || "刷新失败");
+      showToast(error.message || "Refresh failed");
     }
   });
 
-  bindConfirm(els.shutdownBtn, "深度关机", "再点确认关机", async () => {
+  bindConfirm(els.shutdownBtn, "Deep Sleep", "Confirm", async () => {
     try {
-      showToast("正在进入深睡");
+      showToast("Entering deep sleep...");
       await ble.sendCommand(SYS_CMD_SHUTDOWN);
     } catch (error) {
-      showToast(error.message || "关机指令发送失败");
+      showToast(error.message || "Shutdown command failed");
     }
   });
 
-  bindConfirm(els.ispBtn, "USB 烧录", "再点确认烧录", async () => {
+  bindConfirm(els.ispBtn, "USB Flash", "Confirm", async () => {
     try {
-      showToast("正在进入 USB 烧录模式");
+      showToast("Entering USB flash mode...");
       await ble.sendCommand(SYS_CMD_ISP);
     } catch (error) {
-      showToast(error.message || "烧录指令发送失败");
+      showToast(error.message || "Flash command failed");
     }
   });
 
