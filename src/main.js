@@ -213,8 +213,8 @@ function buildScenes() {
     btn.dataset.scene = scene.name;
     const hex = rgbToHex(scene.r, scene.g, scene.b);
     const orbClass = scene.mode === 0 ? "orb off" : scene.mode === 3 ? "orb rainbow" : "orb";
-    const swatch = scene.mode === 0 ? "" : `style="background:${hex};color:${hex}"`;
-    btn.innerHTML = `<span class="${orbClass}"><i ${swatch}></i></span><span>${scene.name}</span>`;
+    const swatch = scene.mode === 0 ? "" : `style="color:${hex}"`;
+    btn.innerHTML = `<span class="${orbClass}" ${swatch}><i></i></span><span>${scene.name}</span>`;
     btn.addEventListener("click", () => applyScene(scene));
     els.scenes.appendChild(btn);
   });
@@ -240,11 +240,17 @@ function buildTempos() {
 
 function buildSparkles() {
   const spots = [
-    [12, 28], [22, 62], [34, 18], [48, 74], [58, 22],
-    [70, 58], [78, 34], [86, 68], [18, 46], [64, 80],
+    [16, 46, 3.0, 0.78],
+    [24, 68, 3.6, 0.9],
+    [38, 18, 2.4, 0.6],
+    [70, 24, 3.2, 0.84],
+    [86, 42, 3.8, 0.94],
+    [90, 62, 2.6, 0.64],
+    [76, 80, 3.0, 0.76],
+    [20, 78, 2.4, 0.54],
   ];
-  els.sparkles.innerHTML = spots.map(([x, y], i) => (
-    `<i class="spark" style="left:${x}%;top:${y}%;--dur:${4.8 + (i % 4) * 0.7}s;--delay:${i * 0.28}s;--spark-a:${0.45 + (i % 3) * 0.15}"></i>`
+  els.sparkles.innerHTML = spots.map(([x, y, size, alpha], i) => (
+    `<i class="spark" style="left:${x}%;top:${y}%;--size:${size}px;--dur:${4.8 + (i % 4) * 0.7}s;--delay:${i * 0.28}s;--spark-a:${alpha}"></i>`
   )).join("");
 }
 
@@ -370,6 +376,13 @@ function setGlowColor(r, g, b) {
   els.firefly.style.setProperty("--orb", rgb);
   document.documentElement.style.setProperty("--glow", hex);
   document.documentElement.style.setProperty("--glow-rgb", rgb);
+  const pale = isFireflyGlow(r, g, b)
+    ? [232, 244, 123]
+    : [r, g, b].map((channel) => Math.round(channel * 0.5 + 255 * 0.5));
+  document.documentElement.style.setProperty("--track-rgb", pale.join(", "));
+  const floor = isFireflyGlow(r, g, b) ? [255, 226, 96] : [r, g, b];
+  document.documentElement.style.setProperty("--floor-rgb", floor.join(", "));
+  els.firefly.style.setProperty("--recolor", isFireflyGlow(r, g, b) ? "0.12" : "1");
   els.bgGlow.style.setProperty("--glow-rgb", rgb);
 }
 
