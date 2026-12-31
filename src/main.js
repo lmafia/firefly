@@ -513,14 +513,17 @@ function drawMascot(now) {
   ctx.restore();
 }
 
+function canDecodeMascotFrames() {
+  return typeof ImageDecoder === "function";
+}
+
 async function decodeMascotFrames(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`mascot ${response.status}`);
   const data = await response.arrayBuffer();
-  if (typeof ImageDecoder !== "function") {
-    const bitmap = await createImageBitmap(new Blob([data], { type: "image/webp" }));
-    return [bitmap];
-  }
+  // createImageBitmap() only returns the first frame of an animated WebP.
+  // Without ImageDecoder, keep the looping <img> instead of a still canvas.
+  if (!canDecodeMascotFrames()) return [];
   const decoder = new ImageDecoder({ data, type: "image/webp" });
   await decoder.tracks.ready;
   const count = reduceMotion ? 1 : decoder.tracks.selectedTrack.frameCount;
@@ -534,15 +537,22 @@ async function decodeMascotFrames(url) {
   return frames;
 }
 
+function mascotCanvasReady(body, glow) {
+  if (body.length === 0 || glow.length === 0) return false;
+  if (reduceMotion) return true;
+  return body.length > 1 && glow.length > 1;
+}
+
 async function startMascotCanvas() {
   if (!els.fireflyCanvas) return;
+  if (!canDecodeMascotFrames()) return;
   const bodyUrl = new URL(reduceMotion ? "firefly-body.webp" : "firefly-animated.webp", mascotBase).href;
   const glowUrl = new URL(reduceMotion ? "firefly-glow-still.webp" : "firefly-glow.webp", mascotBase).href;
   try {
     const [body, glow] = await Promise.all([decodeMascotFrames(bodyUrl), decodeMascotFrames(glowUrl)]);
     mascotView.body = body;
     mascotView.glow = glow;
-    mascotView.ready = body.length > 0 && glow.length > 0;
+    mascotView.ready = mascotCanvasReady(body, glow);
     mascotView.startedAt = performance.now();
     if (mascotView.ready) {
       els.firefly.classList.add("canvas-ready");
