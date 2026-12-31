@@ -147,10 +147,10 @@ function render() {
   els.sliderHue.value = String(Math.round(hsv.h));
   setGlowColor(state.r, state.g, state.b);
   els.firefly.dataset.mode = String(state.mode);
+  mascotView.mode = state.mode;
   if (state.mode !== 2 && state.mode !== 3 && state.mode !== 4) {
     const rest = state.mode === 0 ? 0.04 : Math.max(0.16, state.brightness / 255);
-    els.firefly.style.setProperty("--bri", String(rest));
-    els.floorGlow.style.setProperty("--bri", String(rest));
+    setBri(rest);
   }
   document.documentElement.style.setProperty("--glow-a", state.mode === 0 ? "0.06" : "0.26");
   document.querySelectorAll(".scene").forEach((btn) => {
@@ -385,7 +385,9 @@ function setGlowColor(r, g, b) {
   document.documentElement.style.setProperty("--track-rgb", pale.join(", "));
   const floor = isFireflyGlow(r, g, b) ? [255, 226, 96] : [r, g, b];
   document.documentElement.style.setProperty("--floor-rgb", floor.join(", "));
-  els.firefly.style.setProperty("--recolor", isFireflyGlow(r, g, b) ? "0.12" : "1");
+  const nativeGlow = isFireflyGlow(r, g, b) || state.mode === 0;
+  els.firefly.style.setProperty("--recolor", nativeGlow ? "0" : "1");
+  mascotView.recolor = nativeGlow ? 0 : 1;
   els.bgGlow.style.setProperty("--glow-rgb", rgb);
 }
 
@@ -438,6 +440,8 @@ const mascotView = {
   startedAt: 0,
   rgb: { r: state.r, g: state.g, b: state.b },
   bri: 0.7,
+  recolor: 0,
+  mode: state.mode,
 };
 
 function mascotFrameIndex(now) {
@@ -473,14 +477,38 @@ function drawMascot(now) {
   tintCtx.fillRect(0, 0, pixel, pixel);
 
   const bri = mascotView.bri;
+  const recolor = mascotView.mode === 0 ? 0 : mascotView.recolor;
   ctx.save();
-  ctx.globalCompositeOperation = "screen";
-  ctx.filter = `blur(${Math.max(4, pixel * 0.028)}px)`;
-  ctx.globalAlpha = Math.max(0.08, bri * 0.55);
-  ctx.drawImage(tint, 0, 0);
-  ctx.filter = "none";
-  ctx.globalAlpha = Math.max(0.18, 0.28 + bri * 0.72);
-  ctx.drawImage(tint, 0, 0);
+  if (recolor > 0.01) {
+    ctx.globalCompositeOperation = "color";
+    ctx.globalAlpha = Math.min(1, 0.55 + bri * 0.45) * recolor;
+    ctx.drawImage(tint, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = Math.min(0.62, 0.28 + bri * 0.34) * recolor;
+    ctx.drawImage(tint, 0, 0);
+    ctx.globalCompositeOperation = "screen";
+    ctx.filter = `blur(${Math.max(4, pixel * 0.024)}px)`;
+    ctx.globalAlpha = Math.max(0.08, bri * 0.42) * recolor;
+    ctx.drawImage(tint, 0, 0);
+    ctx.filter = "none";
+  }
+
+  const dim = mascotView.mode === 0 ? 0.97 : Math.max(0, (0.62 - bri) * 0.7);
+  if (dim > 0.02) {
+    tintCtx.globalCompositeOperation = "source-in";
+    tintCtx.fillStyle = "#03060b";
+    tintCtx.fillRect(0, 0, pixel, pixel);
+    ctx.filter = "none";
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = Math.min(0.98, dim);
+    ctx.drawImage(tint, 0, 0);
+    if (mascotView.mode === 0) {
+      ctx.filter = `blur(${Math.max(3, pixel * 0.018)}px)`;
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(tint, 0, 0);
+      ctx.filter = "none";
+    }
+  }
   ctx.restore();
 }
 
