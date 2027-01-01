@@ -12,10 +12,10 @@ import {
 
 export function bluetoothSupport() {
   if (!window.isSecureContext) {
-    return { ok: false, reason: "Web Bluetooth 需要 HTTPS 或 localhost。请用已发布的 HTTPS 页面打开。" };
+    return { ok: false, reason: "Web Bluetooth needs HTTPS or localhost. Open the published HTTPS page." };
   }
   if (!navigator.bluetooth) {
-    return { ok: false, reason: "当前浏览器不支持 Web Bluetooth。请改用 macOS 或 Android 上的 Chrome / Edge。" };
+    return { ok: false, reason: "This browser does not support Web Bluetooth. Use Chrome or Edge on macOS or Android." };
   }
   return { ok: true, reason: "" };
 }
@@ -45,7 +45,7 @@ export class FireflyBle {
       throw new Error(support.reason);
     }
 
-    this.onStatus?.("正在扫描 Firefly…");
+    this.onStatus?.("Scanning for Firefly…");
     this.device = await navigator.bluetooth.requestDevice({
       filters: [
         { namePrefix: DEVICE_NAME },
@@ -58,11 +58,11 @@ export class FireflyBle {
       this.characteristic = null;
       this.statusCharacteristic = null;
       this.commandCharacteristic = null;
-      this.onStatus?.("已断开");
+      this.onStatus?.("Disconnected");
       this.onDisconnect?.();
     });
 
-    this.onStatus?.("正在连接 GATT…");
+    this.onStatus?.("Connecting…");
     const server = await this.device.gatt.connect();
     const service = await server.getPrimaryService(SERVICE_UUID);
     this.characteristic = await service.getCharacteristic(CHAR_UUID);
@@ -85,7 +85,7 @@ export class FireflyBle {
       // Some stacks require notify-only first read; ignore.
     }
 
-    this.onStatus?.("正在读取设备状态…");
+    this.onStatus?.("Reading device status…");
     try {
       this.statusCharacteristic = await service.getCharacteristic(STATUS_UUID);
       try {
@@ -110,12 +110,12 @@ export class FireflyBle {
       this.commandCharacteristic = null;
     }
 
-    this.onStatus?.(`同步成功，已连接 ${this.device.name || DEVICE_NAME}`);
+    this.onStatus?.(`Synced, connected to ${this.device.name || DEVICE_NAME}`);
   }
 
   async sendCommand(opcode) {
     if (!this.commandCharacteristic) {
-      throw new Error("当前固件没有系统命令通道，请先烧录 v1.2.0。");
+      throw new Error("This firmware has no system command channel. Flash v1.2.0 first.");
     }
     const payload = encodeCommand(opcode);
     if (this.commandCharacteristic.properties.writeWithoutResponse) {
@@ -137,7 +137,7 @@ export class FireflyBle {
     this.characteristic = null;
     this.statusCharacteristic = null;
     this.commandCharacteristic = null;
-    this.onStatus?.("已断开");
+    this.onStatus?.("Disconnected");
   }
 
   queueState(state, { immediate = false } = {}) {
@@ -169,7 +169,7 @@ export class FireflyBle {
         await this.characteristic.writeValue(payload);
       }
     }).catch((error) => {
-      this.onStatus?.(`写入失败：${error.message || error}`);
+      this.onStatus?.(`Write failed: ${error.message || error}`);
     });
     return this.writeChain;
   }

@@ -10,23 +10,23 @@ export const SYS_CMD_STATUS = 0x03;
 export const STATUS_FLAG_LOWBAT_WARN = 0x40;
 
 export const MODES = [
-  { id: 0, key: "off", label: "关灯" },
-  { id: 1, key: "solid", label: "常亮" },
-  { id: 2, key: "breath", label: "呼吸" },
-  { id: 3, key: "rainbow", label: "彩虹渐变" },
-  { id: 4, key: "strobe", label: "闪烁" },
+  { id: 0, key: "off", label: "Off" },
+  { id: 1, key: "solid", label: "Solid" },
+  { id: 2, key: "breath", label: "Breath" },
+  { id: 3, key: "rainbow", label: "Rainbow" },
+  { id: 4, key: "strobe", label: "Strobe" },
 ];
 
 export const FIREFLY_GLOW = { r: 190, g: 255, b: 28 };
 
 export const PRESETS = [
-  { name: "萤光", r: FIREFLY_GLOW.r, g: FIREFLY_GLOW.g, b: FIREFLY_GLOW.b },
-  { name: "暖白", r: 255, g: 180, b: 90 },
-  { name: "正红", r: 255, g: 24, b: 36 },
-  { name: "冰蓝", r: 64, g: 196, b: 255 },
-  { name: "樱花粉", r: 255, g: 122, b: 168 },
-  { name: "薄荷绿", r: 72, g: 230, b: 176 },
-  { name: "极光紫", r: 168, g: 92, b: 255 },
+  { name: "Firefly", r: FIREFLY_GLOW.r, g: FIREFLY_GLOW.g, b: FIREFLY_GLOW.b },
+  { name: "Gold", r: 255, g: 180, b: 90 },
+  { name: "Red", r: 255, g: 24, b: 36 },
+  { name: "Ice", r: 64, g: 196, b: 255 },
+  { name: "Pink", r: 255, g: 122, b: 168 },
+  { name: "Mint", r: 72, g: 230, b: 176 },
+  { name: "Purple", r: 168, g: 92, b: 255 },
 ];
 
 export const BREATH_PERIOD_MIN = 5;
@@ -46,7 +46,7 @@ export const FIREFLY_GLOW_DEFAULTS = {
 /** Scene chips aligned with the StickS3 wand spells. */
 export const SCENE_PRESETS = [
   {
-    name: "萤光",
+    name: "Firefly",
     mode: 2,
     r: FIREFLY_GLOW.r,
     g: FIREFLY_GLOW.g,
@@ -55,19 +55,19 @@ export const SCENE_PRESETS = [
     breathStart: FIREFLY_GLOW_DEFAULTS.breathStart,
     breathEnd: FIREFLY_GLOW_DEFAULTS.breathEnd,
   },
-  { name: "暖金", mode: 2, r: 255, g: 180, b: 90, breathPeriodDs: 32, breathStart: 10, breathEnd: 255 },
-  { name: "冰蓝", mode: 2, r: 64, g: 196, b: 255, breathPeriodDs: 26, breathStart: 10, breathEnd: 255 },
-  { name: "烈红", mode: 2, r: 255, g: 24, b: 36, breathPeriodDs: 22, breathStart: 10, breathEnd: 255 },
-  { name: "翠绿", mode: 2, r: 72, g: 230, b: 176, breathPeriodDs: 30, breathStart: 10, breathEnd: 255 },
-  { name: "彩虹", mode: 3, r: 255, g: 80, b: 180, breathPeriodDs: 28, breathStart: 10, breathEnd: 255 },
-  { name: "熄灭", mode: 0, r: 40, g: 40, b: 48, breathPeriodDs: 28, breathStart: 10, breathEnd: 255 },
+  { name: "Gold", mode: 2, r: 255, g: 180, b: 90, breathPeriodDs: 32, breathStart: 10, breathEnd: 255 },
+  { name: "Ice", mode: 2, r: 64, g: 196, b: 255, breathPeriodDs: 26, breathStart: 10, breathEnd: 255 },
+  { name: "Red", mode: 2, r: 255, g: 24, b: 36, breathPeriodDs: 22, breathStart: 10, breathEnd: 255 },
+  { name: "Mint", mode: 2, r: 72, g: 230, b: 176, breathPeriodDs: 30, breathStart: 10, breathEnd: 255 },
+  { name: "Rainbow", mode: 3, r: 255, g: 80, b: 180, breathPeriodDs: 28, breathStart: 10, breathEnd: 255 },
+  { name: "Off", mode: 0, r: 40, g: 40, b: 48, breathPeriodDs: 28, breathStart: 10, breathEnd: 255 },
 ];
 
-/** Breath tempo pills matching the StickS3 wand: 慢 4.0 s / 中 2.2 s / 快 0.8 s. */
+/** Breath tempo pills matching the StickS3 wand: Slow 4.0 s / Med 2.2 s / Fast 0.8 s. */
 export const TEMPOS = [
-  { name: "慢", periodDs: 40 },
-  { name: "中", periodDs: 22 },
-  { name: "快", periodDs: 8 },
+  { name: "Slow", periodDs: 40 },
+  { name: "Med", periodDs: 22 },
+  { name: "Fast", periodDs: 8 },
 ];
 
 export function clampBreathPeriod(value) {
@@ -177,19 +177,19 @@ export function decodeStatus(view) {
 }
 
 export function batteryLabel(code, lowBatteryWarn = false) {
-  if (code === 2) return "极低";
-  if (code === 1 || lowBatteryWarn) return "需充电";
-  return "正常";
+  if (code === 2) return "Critical";
+  if (code === 1 || lowBatteryWarn) return "Charge";
+  return "OK";
 }
 
 export function resetReasonLabel(code) {
   switch (code) {
-    case 0: return "软件复位";
-    case 1: return "上电复位";
-    case 2: return "看门狗复位";
-    case 3: return "外部复位";
-    case 5: return "关机唤醒";
-    default: return "唤醒复位";
+    case 0: return "Software reset";
+    case 1: return "Power-on reset";
+    case 2: return "Watchdog reset";
+    case 3: return "External reset";
+    case 5: return "Wake from shutdown";
+    default: return "Wake reset";
   }
 }
 
@@ -198,9 +198,9 @@ export function formatUptime(seconds) {
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
-  if (h > 0) return `${h} 小时 ${m} 分 ${s} 秒`;
-  if (m > 0) return `${m} 分 ${s} 秒`;
-  return `${s} 秒`;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
 }
 
 export function clampByte(value) {

@@ -122,7 +122,7 @@ const warnBytes = Uint8Array.of(1, 1, 2, 2, 0x6C, 0x0C, 1, 5, 0x2C, 0x01, 0, 0, 
 const warn = decodeStatus(warnBytes);
 assert(warn.vddMv === 3180, "warn voltage");
 assert(warn.lowBatteryWarn === true, "status warn flag set");
-assert(batteryLabel(warn.battery, warn.lowBatteryWarn) === "需充电", "warn label");
+assert(batteryLabel(warn.battery, warn.lowBatteryWarn) === "Charge", "warn label");
 
 const buildBin = new URL("../firmware/ch592d-v1/build/firefly.bin", import.meta.url);
 const shippedBin = new URL("../firmware/ch592d-v1/firefly.bin", import.meta.url);
