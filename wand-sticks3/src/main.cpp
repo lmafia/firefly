@@ -15,6 +15,7 @@ constexpr uint8_t kSpellCount = 7;
 constexpr uint32_t kBtnBHoldMs = 350;
 constexpr uint32_t kBtnBModeMs = 750;
 constexpr uint32_t kClickHoldMs = 220;
+constexpr uint32_t kGestureStartDelayMs = 180;
 constexpr uint32_t kDoubleClickMs = 320;
 constexpr uint32_t kIdleDimMs = 60000;
 constexpr uint32_t kIdleSleepMs = 180000;
@@ -24,8 +25,8 @@ constexpr float kIdleGyroDps = 22.0f;
 constexpr uint8_t kScreenOn = 80;
 constexpr uint8_t kScreenDim = 18;
 constexpr uint8_t kTempoPeriod[3] = {40, 22, 8};
-constexpr const char *kTempoName[3] = {"慢", "中", "快"};
-constexpr const char *kVolName[3] = {"低音", "静音", "正常"};
+constexpr const char *kTempoName[3] = {"Slow", "Med", "Fast"};
+constexpr const char *kVolName[3] = {"Low", "Mute", "Loud"};
 constexpr uint32_t kGestureCooldownMs = 700;
 constexpr uint32_t kPostCastLockMs = 1200;
 constexpr float kCastMinBrightnessPct = 12.0f;
@@ -45,13 +46,13 @@ struct Spell {
 };
 
 const Spell kSpells[kSpellCount] = {
-    {"萤光", FIREFLY_MODE_BREATH, 190, 255, 28, 36, 0xBFE3},
-    {"暖金", FIREFLY_MODE_BREATH, 255, 180, 90, 32, 0xFDAA},
-    {"冰蓝", FIREFLY_MODE_BREATH, 64, 196, 255, 26, 0x461F},
-    {"烈红", FIREFLY_MODE_BREATH, 255, 24, 36, 22, 0xF8C4},
-    {"翠绿", FIREFLY_MODE_BREATH, 72, 230, 176, 30, 0x4F76},
-    {"彩虹", FIREFLY_MODE_RAINBOW, 255, 80, 180, 28, 0xFBF6},
-    {"深睡", FIREFLY_MODE_OFF, 40, 40, 48, 28, 0x8410},
+    {"Firefly", FIREFLY_MODE_BREATH, 190, 255, 28, 36, 0xBFE3},
+    {"Gold", FIREFLY_MODE_BREATH, 255, 180, 90, 32, 0xFDAA},
+    {"Ice", FIREFLY_MODE_BREATH, 64, 196, 255, 26, 0x461F},
+    {"Red", FIREFLY_MODE_BREATH, 255, 24, 36, 22, 0xF8C4},
+    {"Mint", FIREFLY_MODE_BREATH, 72, 230, 176, 30, 0x4F76},
+    {"Rainbow", FIREFLY_MODE_RAINBOW, 255, 80, 180, 28, 0xFBF6},
+    {"Sleep", FIREFLY_MODE_OFF, 40, 40, 48, 28, 0x8410},
 };
 
 M5Canvas g_canvas(&M5.Display);
@@ -336,52 +337,55 @@ void drawUi() {
   if (wand_pct < 0) wand_pct = 0;
   if (wand_pct > 100) wand_pct = 100;
 
-  const char *vol_glyph = (g_vol == 1) ? "静" : (g_vol == 0 ? "低" : "");
+  const char *vol_glyph = (g_vol == 1) ? "M" : (g_vol == 0 ? "L" : "");
   pixelHudDraw(g_canvas, link == FIREFLY_CONNECTED, link == FIREFLY_CONNECTING, low, line, wand_pct,
-               g_gesture_mode ? "符" : "灯", vol_glyph);
+               g_gesture_mode ? "G" : "S", vol_glyph);
 
   pixelFireDraw(g_canvas);
-  if (g_drawing && gestureHasTrail()) {
-    gestureDrawTrail(g_canvas, pixelFireTone(28));
+  if (g_drawing) {
+    if (gestureHasTrail()) {
+      gestureDrawTrail(g_canvas, pixelFireTone(28));
+    }
+    g_canvas.fillCircle(67, 112, 2, 0xFFE0);
   }
   int hud_top = pixelFireBottom();
   g_canvas.fillRect(0, hud_top, 135, 240 - hud_top, TFT_BLACK);
 
   if (g_adjusting) {
     g_canvas.fillRect(0, 20, 135, 22, TFT_BLACK);
-    g_canvas.setFont(&fonts::efontCN_16);
+    g_canvas.setFont(&fonts::Font2);
     g_canvas.setTextColor(TFT_WHITE, TFT_BLACK);
     g_canvas.setTextDatum(middle_center);
-    snprintf(line, sizeof(line), "亮度 %u%%", g_brightness_pct);
+    snprintf(line, sizeof(line), "Bright %u%%", g_brightness_pct);
     g_canvas.drawString(line, 67, 30);
     int filled = (g_brightness_pct - 10) * 10 / 90;
     drawPixelBar(18, 38, 10, filled);
   }
 
   if (millis() < g_toast_until) {
-    g_canvas.setFont(&fonts::efontCN_16);
+    g_canvas.setFont(&fonts::Font2);
     g_canvas.setTextDatum(middle_center);
     g_canvas.setTextColor(0xFFE0, TFT_BLACK);
     g_canvas.drawString(g_toast, 67, 32);
   } else if (millis() < g_miss_until) {
-    g_canvas.setFont(&fonts::efontCN_16);
+    g_canvas.setFont(&fonts::Font2);
     g_canvas.setTextDatum(middle_center);
     g_canvas.setTextColor(0x8410, TFT_BLACK);
-    g_canvas.drawString("未识别", 67, 32);
+    g_canvas.drawString("Try Again", 67, 32);
   }
 
   if (g_locked) {
-    g_canvas.setFont(&fonts::efontCN_16);
+    g_canvas.setFont(&fonts::Font2);
     g_canvas.setTextDatum(middle_center);
     g_canvas.setTextColor(0xFFE0, TFT_BLACK);
-    g_canvas.drawString("锁定", 67, 120);
+    g_canvas.drawString("Locked", 67, 120);
   }
 
-  g_canvas.setFont(&fonts::efontCN_16);
+  g_canvas.setFont(&fonts::Font2);
   g_canvas.setTextDatum(middle_center);
   if (g_extinguished) {
     g_canvas.setTextColor(0x4208, TFT_BLACK);
-    g_canvas.drawString("已熄灭", 67, hud_top + 14);
+    g_canvas.drawString("Off", 67, hud_top + 14);
     drawPixelBar(18, hud_top + 26, 10, 0);
   } else {
     g_canvas.setTextColor(pixelFireTone(26), TFT_BLACK);
@@ -489,7 +493,7 @@ void toggleLock(uint32_t now) {
   g_drawing = false;
   g_adjusting = false;
   gestureReset();
-  showToast(g_locked ? "锁定" : "解锁", now);
+  showToast(g_locked ? "Locked" : "Unlocked", now);
   wandAudioSpell(g_spell);
   if (g_locked) {
     g_screen_bri = kScreenDim;
@@ -501,6 +505,7 @@ void toggleLock(uint32_t now) {
 }
 
 void finishGesture(uint32_t now) {
+  gestureTrimRelease();
   GestureId id = gestureRecognize();
   g_drawing = false;
   if (id == GESTURE_NONE) {
@@ -629,7 +634,7 @@ void loop() {
     g_adjusting = false;
     g_drawing = false;
     gestureReset();
-    showToast(g_gesture_mode ? "画符" : "切灯", now);
+    showToast(g_gesture_mode ? "RUNES" : "SPELLS", now);
     wandAudioSpell(g_spell);
   }
   if (g_btn_b_armed && M5.BtnB.isPressed() && (now - g_btn_b_down_ms) >= kBtnBHoldMs &&
@@ -674,7 +679,7 @@ void loop() {
     if (g_gesture_mode) {
       g_shimmer = !g_shimmer;
       g_prefs.putBool("shim", g_shimmer);
-      showToast(g_shimmer ? "联动开" : "联动关", now);
+      showToast(g_shimmer ? "Shimmer On" : "Shimmer Off", now);
     } else {
       cycleSpell();
     }
@@ -695,13 +700,17 @@ void loop() {
 
   bool a_hold = g_btn_a_armed && M5.BtnA.isPressed() &&
                 (((now - g_btn_a_down_ms) >= kClickHoldMs) || g_motion > 40.0f);
-  if (a_hold) {
+  if (a_hold && !g_gesture_mode) {
     g_btn_a_held_action = true;
     g_btn_a_clicks = 0;
   }
 
   if (g_gesture_mode) {
-    if (a_hold && !g_btn_a_holdoff) {
+    bool draw_ready = g_btn_a_armed && M5.BtnA.isPressed() && !g_btn_a_holdoff &&
+                      (now - g_btn_a_down_ms) >= kGestureStartDelayMs;
+    if (draw_ready) {
+      g_btn_a_held_action = true;
+      g_btn_a_clicks = 0;
       if (!g_drawing) {
         g_drawing = true;
         gestureReset();
@@ -709,13 +718,9 @@ void loop() {
       float dt = (now - g_last_imu_ms) / 1000.0f;
       float yaw = g_last_gy - g_gyro_bias_y;
       float pitch = g_last_gx - g_gyro_bias_x;
-      if (fabsf(yaw) < 4.0f) yaw = 0;
-      if (fabsf(pitch) < 4.0f) pitch = 0;
+      if (fabsf(yaw) < 3.0f) yaw = 0;
+      if (fabsf(pitch) < 3.0f) pitch = 0;
       gestureAddSample(yaw, -pitch, dt);
-      if (cast_flick && gesturePointCount() >= 8) {
-        g_btn_a_holdoff = true;
-        finishGesture(now);
-      }
     } else if (M5.BtnA.wasReleased()) {
       if (g_drawing) {
         finishGesture(now);

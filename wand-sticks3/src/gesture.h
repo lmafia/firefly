@@ -16,6 +16,7 @@ enum GestureId : uint8_t {
 void gestureBegin();
 void gestureReset();
 void gestureAddSample(float yaw_dps, float pitch_dps, float dt_s);
+void gestureTrimRelease();
 bool gestureHasTrail();
 uint8_t gesturePointCount();
 void gestureDrawTrail(M5Canvas &canvas, uint16_t color);
