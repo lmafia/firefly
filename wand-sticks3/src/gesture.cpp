@@ -9,11 +9,15 @@ constexpr int kRawMax = 160;
 constexpr int kNormN = 40;
 constexpr float kMinStep = 0.35f;
 constexpr float kSquare = 64.0f;
-constexpr float kScoreMin = 0.62f;
+constexpr float kScoreMin = 0.56f;
+constexpr float kScoreFloor = 0.46f;
+constexpr uint32_t kReleaseTrimMs = 50;
+constexpr int kMinRecognizePts = 6;
 
 struct Pt {
   float x;
   float y;
+  uint32_t ms;
 };
 
 Pt g_raw[kRawMax];
@@ -109,7 +113,16 @@ void addPoint(Pt *pts, int *n, float x, float y) {
   }
   pts[*n].x = x;
   pts[*n].y = y;
+  pts[*n].ms = 0;
   (*n)++;
+}
+
+void addSegment(Pt *pts, int *n, float x0, float y0, float x1, float y1, int steps, bool skip_first) {
+  int start = skip_first ? 1 : 0;
+  for (int i = start; i < steps; i++) {
+    float t = (steps <= 1) ? 0.0f : ((float)i / (float)(steps - 1));
+    addPoint(pts, n, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+  }
 }
 
 void buildLine(Pt *pts, int *n, bool left_to_right) {
@@ -165,23 +178,13 @@ void buildVee(Pt *pts, int *n) {
 void buildCross(Pt *pts, int *n, bool down_first) {
   *n = 0;
   if (down_first) {
-    for (int i = 0; i < 20; i++) {
-      float t = (float)i / 19.0f;
-      addPoint(pts, n, 0, -32.0f + 64.0f * t);
-    }
-    for (int i = 1; i < 20; i++) {
-      float t = (float)i / 19.0f;
-      addPoint(pts, n, -32.0f + 64.0f * t, 0);
-    }
+    addSegment(pts, n, 0.0f, -32.0f, 0.0f, 32.0f, 16, false);
+    addSegment(pts, n, 0.0f, 32.0f, -32.0f, 0.0f, 8, true);
+    addSegment(pts, n, -32.0f, 0.0f, 32.0f, 0.0f, 16, true);
   } else {
-    for (int i = 0; i < 20; i++) {
-      float t = (float)i / 19.0f;
-      addPoint(pts, n, -32.0f + 64.0f * t, 0);
-    }
-    for (int i = 1; i < 20; i++) {
-      float t = (float)i / 19.0f;
-      addPoint(pts, n, 0, -32.0f + 64.0f * t);
-    }
+    addSegment(pts, n, -32.0f, 0.0f, 32.0f, 0.0f, 16, false);
+    addSegment(pts, n, 32.0f, 0.0f, 0.0f, -32.0f, 8, true);
+    addSegment(pts, n, 0.0f, -32.0f, 0.0f, 32.0f, 16, true);
   }
 }
 
@@ -238,10 +241,10 @@ GestureId heuristic(const Pt *pts, int n) {
   float chord = sqrtf(dx * dx + dy * dy);
   float straight = (len > 0.001f) ? (chord / len) : 0;
 
-  if (straight > 0.88f && w > h * 1.7f) {
+  if (straight > 0.78f && w > h * 1.7f) {
     return GESTURE_LINE;
   }
-  if (straight > 0.88f && h > w * 1.7f && dy > 0) {
+  if (straight > 0.78f && h > w * 1.7f && dy > 0) {
     return GESTURE_DOWN;
   }
 
@@ -304,13 +307,15 @@ void gestureAddSample(float yaw_dps, float pitch_dps, float dt_s) {
   }
   g_x += yaw_dps * dt_s;
   g_y += pitch_dps * dt_s;
+  uint32_t now = millis();
   if (g_raw_n == 0) {
     g_raw[0].x = g_x;
     g_raw[0].y = g_y;
+    g_raw[0].ms = now;
     g_raw_n = 1;
     return;
   }
-  Pt next = {g_x, g_y};
+  Pt next = {g_x, g_y, now};
   if (dist(g_raw[g_raw_n - 1], next) < kMinStep) {
     return;
   }
@@ -319,6 +324,13 @@ void gestureAddSample(float yaw_dps, float pitch_dps, float dt_s) {
   } else {
     memmove(g_raw, g_raw + 1, sizeof(Pt) * (kRawMax - 1));
     g_raw[kRawMax - 1] = next;
+  }
+}
+
+void gestureTrimRelease() {
+  uint32_t now = millis();
+  while (g_raw_n > kMinRecognizePts && (now - g_raw[g_raw_n - 1].ms) <= kReleaseTrimMs) {
+    g_raw_n--;
   }
 }
 
@@ -365,7 +377,7 @@ void gestureDrawTrail(M5Canvas &canvas, uint16_t color) {
 
 GestureId gestureRecognize() {
   ensureTemplates();
-  if (g_raw_n < 8 || pathLength(g_raw, g_raw_n) < 18.0f) {
+  if (g_raw_n < kMinRecognizePts || pathLength(g_raw, g_raw_n) < 12.0f) {
     return GESTURE_NONE;
   }
   resample(g_raw, g_raw_n, g_norm, kNormN);
@@ -416,7 +428,7 @@ GestureId gestureRecognize() {
   if (best < kScoreMin && hint == GESTURE_NONE) {
     return GESTURE_NONE;
   }
-  if (best < 0.52f) {
+  if (best < kScoreFloor) {
     return GESTURE_NONE;
   }
   return best_id;
@@ -424,12 +436,12 @@ GestureId gestureRecognize() {
 
 const char *gestureSpellName(GestureId id) {
   switch (id) {
-    case GESTURE_LINE: return "萤光";
-    case GESTURE_CROSS: return "暖金";
-    case GESTURE_CIRCLE: return "彩虹";
-    case GESTURE_CARET: return "烈红";
-    case GESTURE_VEE: return "冰蓝";
-    case GESTURE_DOWN: return "熄灭";
+    case GESTURE_LINE: return "Firefly";
+    case GESTURE_CROSS: return "Gold";
+    case GESTURE_CIRCLE: return "Rainbow";
+    case GESTURE_CARET: return "Red";
+    case GESTURE_VEE: return "Ice";
+    case GESTURE_DOWN: return "Off";
     default: return "";
   }
 }

@@ -583,14 +583,14 @@ void pixelHudDraw(M5Canvas &canvas, bool connected, bool connecting, bool voltag
   }
   canvas.fillRect(15, 8, 4, 4, dot);
 
-  canvas.setFont(&fonts::efontCN_12);
+  canvas.setFont(&fonts::Font0);
   if (mode_glyph != nullptr && mode_glyph[0] != 0) {
     canvas.setTextDatum(middle_left);
     canvas.setTextColor(0xFFE0, 0x0841);
     canvas.drawString(mode_glyph, 22, 10);
   }
 
-  canvas.setFont(&fonts::efontCN_12);
+  canvas.setFont(&fonts::Font0);
   canvas.setTextDatum(middle_left);
   int volt_w = canvas.textWidth(voltage_text);
   int group_w = 8 + 3 + volt_w;
